@@ -6,6 +6,7 @@ import { TradingAnalyzer } from '@/services/trading-analysis';
 import { getAIModelWithFallback, AI_CONFIG } from '@/lib/ai-config';
 import { executeTradingAgent } from '@/lib/agents/trading-agent';
 import { checkAIConfig, getSetupInstructions } from '@/lib/check-api-config';
+import { searchWeb, needsWebSearch, buildSearchQuery, formatWebContext, type WebSource } from '@/lib/exa-search';
 
 // Use Node.js runtime for MongoDB support
 export const runtime = 'nodejs';
@@ -14,6 +15,7 @@ export const maxDuration = 60;
 const MARKET_CONTEXT_TIMEOUT_MS = 8000;
 const COIN_SEARCH_TIMEOUT_MS = 4000;
 const AGENT_TIMEOUT_MS = 15000;
+const WEB_SEARCH_TIMEOUT_MS = 6000;
 
 type Role = 'system' | 'user' | 'assistant';
 
@@ -21,6 +23,7 @@ interface ChatMessage {
   id?: string;
   role: Role;
   content: string;
+  sources?: WebSource[];
 }
 
 interface RequestBody {
@@ -29,6 +32,15 @@ interface RequestBody {
   coinId?: string;
   useAgent?: boolean;
   userPortfolio?: unknown;
+  webSearch?: boolean;
+}
+
+function withSourceHeaders(sources: WebSource[], baseHeaders: Record<string, string> = {}): Record<string, string> {
+  const headers = { ...baseHeaders };
+  if (sources.length > 0) {
+    headers['X-Web-Sources'] = encodeURIComponent(JSON.stringify(sources));
+  }
+  return headers;
 }
 
 interface CoinSearchItem {
@@ -74,6 +86,7 @@ OPERATIONAL RULES:
    - Example: "Price is hugging the lower Bollinger Band and StochRSI is crossing up from 20, suggesting a reversal."
 4. **Collaborate:** Ask the user questions to refine the strategy (e.g., "Are you looking for a scalp or a swing trade?", "How conservative is your risk management?").
 5. **Risk Disclaimer:** Always imply that these are *theoretical technical setups* and not financial guarantees.
+6. **Live Context:** When "Live Web Context" is provided, use it for recent events and cite the fact inline as [1], [2], etc. Never invent a source or cite one that is not listed. For prices, trust the market data section over the web snippets.
 
 FORMATTING:
 - Use **Bold** for key levels and terms.
@@ -87,7 +100,7 @@ const NON_TRADING_KEYWORDS = [
   'recipe', 'cook', 'food', 'weather', 'movie', 'music', 'game', 'sport',
   'joke', 'story', 'poem', 'write code', 'python', 'javascript', 'html',
   'relationship', 'dating', 'love', 'health', 'doctor', 'medicine',
-  'travel', 'vacation', 'hotel', 'flight', 'book', 'read',
+  'travel', 'vacation', 'hotel', 'flight',
 ];
 
 function isNonTradingQuery(message: string): boolean {
@@ -99,15 +112,93 @@ function isNonTradingQuery(message: string): boolean {
   );
 
   // Check for trading-related context that might override
-  const tradingContext = ['crypto', 'bitcoin', 'ethereum', 'trade', 'invest',
-    'token', 'coin', 'defi', 'nft', 'blockchain', 'price', 'market', 'chart',
-    'rsi', 'macd', 'analysis', 'bull', 'bear', 'portfolio', 'wallet'];
+  const tradingContext = ['crypto', 'bitcoin', 'btc', 'ethereum', 'eth', 'sol',
+    'xrp', 'trade', 'invest', 'token', 'coin', 'defi', 'nft', 'blockchain',
+    'price', 'market', 'chart', 'candle', 'rsi', 'macd', 'analysis', 'bull',
+    'bear', 'support', 'resistance', 'entry', 'stop loss', 'take profit',
+    'setup', 'signal', 'trend', 'portfolio', 'wallet', 'order book', 'read'];
 
   const hasTradingContext = tradingContext.some(term =>
     lowerMessage.includes(term)
   );
 
   return hasNonTradingKeyword && !hasTradingContext;
+}
+
+// Fast path for common assets: avoids a CoinGecko search round-trip and works
+// even when the user writes a full sentence ("Analyze the current Bitcoin price...").
+const COMMON_COIN_IDS: Record<string, string> = {
+  bitcoin: 'bitcoin', btc: 'bitcoin',
+  ethereum: 'ethereum', eth: 'ethereum',
+  solana: 'solana', sol: 'solana',
+  ripple: 'ripple', xrp: 'ripple',
+  cardano: 'cardano', ada: 'cardano',
+  dogecoin: 'dogecoin', doge: 'dogecoin',
+  binancecoin: 'binancecoin', bnb: 'binancecoin',
+  polkadot: 'polkadot', dot: 'polkadot',
+  avalanche: 'avalanche-2', avax: 'avalanche-2',
+  chainlink: 'chainlink', link: 'chainlink',
+  polygon: 'matic-network', matic: 'matic-network',
+  litecoin: 'litecoin', ltc: 'litecoin',
+  toncoin: 'the-open-network', ton: 'the-open-network',
+  tron: 'tron', trx: 'tron',
+  shibainu: 'shiba-inu', shib: 'shiba-inu',
+  pepe: 'pepe', sui: 'sui', near: 'near', aptos: 'aptos', apt: 'aptos',
+  arbitrum: 'arbitrum', optimism: 'optimism', op: 'optimism',
+  uniswap: 'uniswap', uni: 'uniswap', aave: 'aave',
+  monero: 'monero', xmr: 'monero', stellar: 'stellar', xlm: 'stellar',
+  hedera: 'hedera-hashgraph', hbar: 'hedera-hashgraph',
+};
+
+const COIN_STOPWORDS = new Set([
+  'analyze', 'analysis', 'current', 'price', 'prices', 'trend', 'provide',
+  'trading', 'insights', 'insight', 'what', 'how', 'is', 'are', 'the', 'of',
+  'for', 'to', 'and', 'give', 'me', 'a', 'an', 'should', 'buy', 'sell', 'now',
+  'please', 'tell', 'about', 'coin', 'coins', 'crypto', 'market', 'markets',
+  'chart', 'prediction', 'forecast', 'today', 'latest', 'news', 'my', 'with',
+  'from', 'on', 'in', 'at', 'this', 'that', 'it', 'do', 'does', 'can', 'you',
+  'key', 'levels', 'support', 'resistance', 'setup', 'signal', 'risk',
+]);
+
+function detectCoinIdFromText(content: string): string | null {
+  const normalized = content.toLowerCase();
+  for (const [alias, id] of Object.entries(COMMON_COIN_IDS)) {
+    if (new RegExp(`\\b${alias}\\b`).test(normalized)) return id;
+  }
+  return null;
+}
+
+async function findCoinIdBySearch(content: string): Promise<string | null> {
+  const candidates = content
+    .toLowerCase()
+    .replace(/[^\w\s]/g, ' ')
+    .split(/\s+/)
+    .filter(word => word.length > 1 && word.length < 25 && !COIN_STOPWORDS.has(word))
+    .slice(0, 4);
+
+  if (candidates.length === 0) return null;
+
+  const { searchCoins } = await import('@/services/coingecko');
+  for (const candidate of candidates) {
+    try {
+      const results = await withTimeout(
+        searchCoins(candidate),
+        COIN_SEARCH_TIMEOUT_MS,
+        { coins: [] as CoinSearchItem[] }
+      );
+      const exact = results.coins.find((coin: CoinSearchItem) =>
+        coin.symbol.toLowerCase() === candidate || coin.name.toLowerCase() === candidate
+      );
+      const match = exact || results.coins[0];
+      if (match) {
+        console.log(`Auto-detected coin: ${match.name} (${match.id}) from "${candidate}"`);
+        return match.id;
+      }
+    } catch (err) {
+      console.error(`Coin search failed for "${candidate}":`, err);
+    }
+  }
+  return null;
 }
 
 async function getMarketContext(coinId?: string) {
@@ -158,7 +249,11 @@ async function getMarketContext(coinId?: string) {
   }
 }
 
-function buildEnhancedPrompt(marketContext: Awaited<ReturnType<typeof getMarketContext>>): string {
+function buildEnhancedPrompt(
+  marketContext: Awaited<ReturnType<typeof getMarketContext>>,
+  webSources: WebSource[] = [],
+  searchQuery = ''
+): string {
   let enhancedPrompt = TRADING_SYSTEM_PROMPT;
 
   if (marketContext) {
@@ -203,6 +298,13 @@ ${signals.reasons.map((r: string) => `  - ${r}`).join('\n')}
 Use this data to provide accurate and contextual analysis.`;
   }
 
+  if (webSources.length > 0) {
+    enhancedPrompt += `\n\n## Live Web Context (searched at ${new Date().toISOString()})${searchQuery ? ` for "${searchQuery}"` : ''}
+${formatWebContext(webSources)}
+
+Weave relevant findings into your answer and cite them inline as [1], [2], etc. Use only the sources listed above.`;
+  }
+
   return enhancedPrompt;
 }
 
@@ -220,7 +322,7 @@ export async function POST(req: Request) {
     }
 
     const session = await getServerSession(authOptions);
-    const { messages, sessionId, coinId, useAgent = false, userPortfolio } = await req.json() as RequestBody;
+    const { messages, sessionId, coinId, useAgent = false, userPortfolio, webSearch = true } = await req.json() as RequestBody;
 
     // Check if the last message is a non-trading query
     const lastUserMessage = messages.filter((m) => m.role === 'user').pop();
@@ -243,9 +345,21 @@ export async function POST(req: Request) {
           ? await withTimeout(getMarketContext(coinId), MARKET_CONTEXT_TIMEOUT_MS, null)
           : null;
 
+        const shouldSearch = webSearch && needsWebSearch(lastUserMessage.content);
+        const webSources = shouldSearch
+          ? await withTimeout(
+              searchWeb(buildSearchQuery(lastUserMessage.content, marketContext?.coin?.name), { freshness: 'pm' }),
+              WEB_SEARCH_TIMEOUT_MS,
+              []
+            )
+          : [];
+        const groundedMessage = webSources.length > 0
+          ? `${lastUserMessage.content}\n\nLive web context:\n${formatWebContext(webSources)}\nCite useful sources inline as [1], [2], etc.`
+          : lastUserMessage.content;
+
         const response = await withTimeout(
           executeTradingAgent(
-            lastUserMessage.content,
+            groundedMessage,
             coinId,
             marketContext?.coin?.symbol,
             userPortfolio as any[] | undefined
@@ -259,7 +373,7 @@ export async function POST(req: Request) {
         }
 
         return new Response(response, {
-          headers: { 'Content-Type': 'text/plain' },
+          headers: withSourceHeaders(webSources, { 'Content-Type': 'text/plain' }),
         });
       } catch (agentError) {
         console.error('Agent execution failed, falling back to standard mode:', agentError);
@@ -270,65 +384,9 @@ export async function POST(req: Request) {
     // Attempt to detect coin if not provided
     let activeCoinId = coinId;
     if (!activeCoinId && lastUserMessage) {
-      const content = lastUserMessage.content.toLowerCase();
-      // Heuristics to extract potential coin name
-      // Look for explicit patterns first
-      const patterns = [
-        /analyze\s+([a-z0-9\s]+)/,
-        /price\s+of\s+([a-z0-9\s]+)/,
-        /how\s+is\s+([a-z0-9\s]+)/,
-        /about\s+([a-z0-9\s]+)/,
-        /^([a-z0-9]+)\s+price/,
-        /^([a-z0-9]+)\s+prediction/,
-        /^([a-z0-9]+)$/ // Just the coin name
-      ];
-
-      let potentialQuery = null;
-      for (const pattern of patterns) {
-        const match = content.match(pattern);
-        if (match && match[1]) {
-          potentialQuery = match[1].trim();
-          break;
-        }
-      }
-
-      // If no pattern match, try cleaning common words
-      if (!potentialQuery && content.length < 50) { // Only for short messages
-        const cleanContent = content
-          .replace(/[^\w\s]/g, '') // Remove punctuation
-          .replace(/\b(analyze|analysis|price|chart|trend|prediction|forecast|about|tell|me|how|is|doing|what|the|of|crypto|coin|token|market|value|worth|buy|sell|trade|should|i)\b/g, '')
-          .replace(/\s+/g, ' ')
-          .trim();
-
-        if (cleanContent.length > 1 && cleanContent.length < 20) {
-          potentialQuery = cleanContent;
-        }
-      }
-
-      if (potentialQuery) {
-        try {
-          const { searchCoins } = await import('@/services/coingecko');
-          const searchResults = await withTimeout(
-            searchCoins(potentialQuery),
-            COIN_SEARCH_TIMEOUT_MS,
-            { coins: [] as CoinSearchItem[] }
-          );
-
-          if (searchResults && searchResults.coins && searchResults.coins.length > 0) {
-            // Find an exact symbol match if possible, otherwise take the first result
-            const exactMatch = searchResults.coins.find((c: CoinSearchItem) =>
-              c.symbol.toLowerCase() === potentialQuery?.toLowerCase() ||
-              c.name.toLowerCase() === potentialQuery?.toLowerCase()
-            );
-
-            const bestMatch = exactMatch || searchResults.coins[0];
-            activeCoinId = bestMatch.id;
-            console.log(`Auto-detected coin: ${bestMatch.name} (${activeCoinId}) from query "${potentialQuery}"`);
-          }
-        } catch (err) {
-          console.error('Coin auto-detection failed:', err);
-        }
-      }
+      activeCoinId = detectCoinIdFromText(lastUserMessage.content)
+        ?? await findCoinIdBySearch(lastUserMessage.content)
+        ?? undefined;
     }
 
     // Get market context if analyzing a specific coin
@@ -336,8 +394,19 @@ export async function POST(req: Request) {
       ? await withTimeout(getMarketContext(activeCoinId), MARKET_CONTEXT_TIMEOUT_MS, null)
       : null;
 
-    // Build enhanced system prompt with market data
-    const enhancedPrompt = buildEnhancedPrompt(marketContext);
+    // Pull current news/events from Exa when the question calls for fresh context.
+    const shouldSearch = Boolean(
+      lastUserMessage && webSearch && needsWebSearch(lastUserMessage.content)
+    );
+    const searchQuery = shouldSearch && lastUserMessage
+      ? buildSearchQuery(lastUserMessage.content, marketContext?.coin?.name)
+      : '';
+    const webSources = shouldSearch
+      ? await withTimeout(searchWeb(searchQuery, { freshness: 'pm' }), WEB_SEARCH_TIMEOUT_MS, [])
+      : [];
+
+    // Build enhanced system prompt with market data + live web context
+    const enhancedPrompt = buildEnhancedPrompt(marketContext, webSources, searchQuery);
 
     const model = await getAIModelWithFallback();
 
@@ -346,6 +415,7 @@ export async function POST(req: Request) {
       system: enhancedPrompt,
       messages: messages,
       temperature: AI_CONFIG.temperature,
+      maxOutputTokens: AI_CONFIG.maxTokens,
       onFinish: async ({ text }) => {
         // Save chat history after streaming completes (if user is authenticated)
         if (session?.user && sessionId && text) {
@@ -356,7 +426,7 @@ export async function POST(req: Request) {
               { role: 'assistant', content: text } as ChatMessage
             ];
 
-            await saveChatHistory(session.user.id, sessionId, allMessages, coinId, marketContext);
+            await saveChatHistory(session.user.id, sessionId, allMessages, coinId, marketContext, webSources);
           } catch (err) {
             console.error('Failed to save chat history:', err);
           }
@@ -364,7 +434,15 @@ export async function POST(req: Request) {
       },
     });
 
-    return result.toTextStreamResponse();
+    const textStreamResponse = result.toTextStreamResponse();
+    const responseHeaders = new Headers(textStreamResponse.headers);
+    for (const [key, value] of Object.entries(withSourceHeaders(webSources))) {
+      responseHeaders.set(key, value);
+    }
+    return new Response(textStreamResponse.body, {
+      status: textStreamResponse.status,
+      headers: responseHeaders,
+    });
   } catch (error) {
     console.error('Trading assistant error:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
@@ -381,7 +459,8 @@ async function saveChatHistory(
   sessionId: string,
   messages: ChatMessage[],
   coinId?: string,
-  marketContext?: Awaited<ReturnType<typeof getMarketContext>>
+  marketContext?: Awaited<ReturnType<typeof getMarketContext>>,
+  webSources: WebSource[] = []
 ) {
   try {
     const dbConnect = (await import('@/lib/db')).default;
@@ -409,10 +488,11 @@ async function saveChatHistory(
             role: msg.role,
             content: msg.content,
             timestamp: new Date(),
-            metadata: coinId ? {
-              coinId,
+            metadata: coinId || webSources.length > 0 ? {
+              coinId: coinId || undefined,
               coinSymbol: marketContext?.coin.symbol,
               priceAtTime: marketContext?.coin.currentPrice,
+              sources: msg.role === 'assistant' && webSources.length > 0 ? webSources : undefined,
             } : undefined,
           })),
         },

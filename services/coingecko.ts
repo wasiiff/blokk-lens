@@ -1,25 +1,20 @@
-const BASE_URL = process.env.COINGECKO_BASE_URL!;
+const BASE_URL = process.env.COINGECKO_BASE_URL || "https://api.coingecko.com/api/v3";
 const API_KEY = process.env.COINGECKO_API_KEY;
 
-// Note: The provided API key is invalid (returns 401)
-// We'll use the free tier API which works without authentication
 const FREE_BASE_URL = "https://api.coingecko.com/api/v3";
-const PRO_BASE_URL = "https://pro-api.coingecko.com/api/v3";
 
-// Always use free API since the provided key is invalid
-// If you get a valid Pro API key, this will automatically switch
-const ACTIVE_BASE_URL = FREE_BASE_URL;
+// The configured key is a Demo key: it works on the public API with the
+// x-cg-demo-api-key header (the Pro host/header would return 400/401).
+const ACTIVE_BASE_URL = BASE_URL || FREE_BASE_URL;
 
 async function fetcher(url: string) {
     const headers: HeadersInit = {
         "Accept": "application/json",
     };
 
-    // Only add API key if we're using Pro API and key exists
-    // Currently disabled since the key is invalid
-    // if (API_KEY && ACTIVE_BASE_URL === PRO_BASE_URL) {
-    //     headers["x-cg-pro-api-key"] = API_KEY;
-    // }
+    if (API_KEY) {
+        headers["x-cg-demo-api-key"] = API_KEY;
+    }
 
     const res = await fetch(url, {
         headers,
@@ -35,7 +30,7 @@ async function fetcher(url: string) {
     return res.json();
 }
 
-// Validate API key
+// Validate the configured Demo API key against the public API
 export async function validateApiKey(): Promise<{ valid: boolean; tier: string; message: string }> {
     try {
         if (!API_KEY) {
@@ -46,13 +41,12 @@ export async function validateApiKey(): Promise<{ valid: boolean; tier: string; 
             };
         }
 
-        // Test the API key with Pro API ping endpoint
         const headers: HeadersInit = {
             "Accept": "application/json",
-            "x-cg-pro-api-key": API_KEY,
+            "x-cg-demo-api-key": API_KEY,
         };
 
-        const res = await fetch(`${PRO_BASE_URL}/ping`, { 
+        const res = await fetch(`${FREE_BASE_URL}/ping`, {
             headers,
             cache: 'no-store'
         });
@@ -60,8 +54,8 @@ export async function validateApiKey(): Promise<{ valid: boolean; tier: string; 
         if (res.ok) {
             return {
                 valid: true,
-                tier: "pro",
-                message: "✅ API key is valid! Using Pro API with higher rate limits (500+ calls/min)."
+                tier: "demo",
+                message: "✅ CoinGecko Demo key is valid. Higher rate limits enabled."
             };
         } else {
             const status = res.status;
@@ -69,7 +63,7 @@ export async function validateApiKey(): Promise<{ valid: boolean; tier: string; 
             return {
                 valid: false,
                 tier: "free",
-                message: `❌ API key validation failed (${status}). The provided key is invalid. Using free tier with rate limits (10-30 calls/min). ${errorText ? `Error: ${errorText}` : ''}`
+                message: `❌ API key validation failed (${status}). Falling back to free tier. ${errorText ? `Error: ${errorText}` : ''}`
             };
         }
     } catch (error) {

@@ -9,6 +9,12 @@ export interface IChatMessage {
     coinSymbol?: string;
     priceAtTime?: number;
     analysisType?: string;
+    sources?: {
+      title: string;
+      url: string;
+      snippet: string;
+      publishedDate?: string;
+    }[];
   };
 }
 
@@ -30,6 +36,12 @@ const ChatMessageSchema = new Schema<IChatMessage>({
     coinSymbol: String,
     priceAtTime: Number,
     analysisType: String,
+    sources: [{
+      title: String,
+      url: String,
+      snippet: String,
+      publishedDate: String,
+    }],
   },
 }, { _id: true }); // Ensure each message gets an _id
 

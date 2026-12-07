@@ -25,6 +25,7 @@ import {
   ArrowUp,
   ArrowLeft,
   Plus,
+  Globe2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -40,11 +41,19 @@ interface SuggestedPrompt {
   prompt: string;
 }
 
+interface WebSource {
+  title: string;
+  url: string;
+  snippet: string;
+  publishedDate?: string;
+}
+
 interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   feedback?: 'up' | 'down' | null;
+  sources?: WebSource[];
 }
 
 interface ChatSession {
@@ -61,6 +70,7 @@ interface StoredChatMessage {
   role: 'user' | 'assistant';
   content: string;
   feedback?: 'up' | 'down' | null;
+  metadata?: { sources?: WebSource[] };
 }
 
 const SUGGESTED_PROMPTS: SuggestedPrompt[] = [
@@ -114,6 +124,26 @@ const itemVariants = {
   },
 };
 
+function LiveSearchToggle({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={enabled}
+      title={enabled ? 'Live web search is on' : 'Turn on live web search for recent news'}
+      className={cn(
+        "shrink-0 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition-colors",
+        enabled
+          ? "border-primary/40 bg-primary/10 text-primary"
+          : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+      )}
+    >
+      <Globe2 className="w-3.5 h-3.5" />
+      <span>{enabled ? 'Live search' : 'Search off'}</span>
+    </button>
+  );
+}
+
 interface TradingAssistantRedesignedProps {
   coinId?: string;
   coinSymbol?: string;
@@ -135,6 +165,7 @@ function TradingAssistantRedesigned({
   const [inputValue, setInputValue] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [webSearchEnabled, setWebSearchEnabled] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false); // Default to closed for mobile-first
   const [chatHistory, setChatHistory] = useState<ChatSession[]>([]);
   const searchParams = useSearchParams();
@@ -268,6 +299,7 @@ function TradingAssistantRedesigned({
             role: msg.role,
             content: msg.content,
             feedback: msg.feedback,
+            sources: msg.metadata?.sources,
           }));
           setMessages(loadedMessages);
           setSessionId(sid);
@@ -377,6 +409,7 @@ function TradingAssistantRedesigned({
           messages: outgoingMessages,
           sessionId: requestSessionId,
           coinId,
+          webSearch: webSearchEnabled,
         }),
         signal: abortControllerRef.current.signal,
       });
@@ -390,6 +423,17 @@ function TradingAssistantRedesigned({
           errorMsg = response.statusText;
         }
         throw new Error(errorMsg);
+      }
+
+      let sources: WebSource[] = [];
+      try {
+        const encodedSources = response.headers.get('X-Web-Sources');
+        if (encodedSources) {
+          const parsed = JSON.parse(decodeURIComponent(encodedSources));
+          if (Array.isArray(parsed)) sources = parsed;
+        }
+      } catch (parseError) {
+        console.error('Failed to parse web sources:', parseError);
       }
 
       const reader = response.body?.getReader();
@@ -423,6 +467,14 @@ function TradingAssistantRedesigned({
       }
 
       if (
+        sources.length > 0 &&
+        activeRequestIdRef.current === requestId &&
+        currentSessionIdRef.current === requestSessionId
+      ) {
+        setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, sources } : m));
+      }
+
+      if (
         session?.user &&
         activeRequestIdRef.current === requestId &&
         currentSessionIdRef.current === requestSessionId
@@ -453,7 +505,7 @@ function TradingAssistantRedesigned({
         abortControllerRef.current = null;
       }
     }
-  }, [coinId, isLoading, loadChatHistory, messages, session]);
+  }, [coinId, isLoading, loadChatHistory, messages, session, webSearchEnabled]);
 
   const handleFormSubmit = useCallback(async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -781,6 +833,10 @@ function TradingAssistantRedesigned({
                   <form onSubmit={handleFormSubmit} className="relative">
                     <div className="bg-card rounded-2xl border-2 border-dashed border-border p-3 shadow-sm hover:border-primary/50 transition-colors">
                       <div className="flex items-center gap-3">
+                        <LiveSearchToggle
+                          enabled={webSearchEnabled}
+                          onToggle={() => setWebSearchEnabled(value => !value)}
+                        />
                         <textarea
                           ref={inputRef}
                           value={inputValue}
@@ -843,13 +899,23 @@ function TradingAssistantRedesigned({
                             </div>
 
                             <div>
-                              <span className="text-sm font-medium">BlokkLens AI</span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-sm font-medium">BlokkLens AI</span>
+                                {(coinId || (message.sources && message.sources.length > 0)) && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                    Live data
+                                  </span>
+                                )}
+                              </div>
 
                               <div className="h-5 mt-1">
                                 {isLoading && index === messages.length - 1 && (
                                   <div className="inline-flex items-center gap-2 text-muted-foreground">
                                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    <span className="text-xs">Thinking...</span>
+                                    <span className="text-xs">
+                                      {webSearchEnabled ? 'Checking live sources & thinking...' : 'Thinking...'}
+                                    </span>
                                   </div>
                                 )}
                               </div>
@@ -857,6 +923,30 @@ function TradingAssistantRedesigned({
                               <div className="prose prose-sm dark:prose-invert max-w-none mt-1 min-h-5">
                                 <ChatMarkdown>{message.content}</ChatMarkdown>
                               </div>
+
+                              {message.sources && message.sources.length > 0 && (
+                                <div className="mt-3">
+                                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground mb-1.5">
+                                    <Globe2 className="w-3 h-3" />
+                                    Sources
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {message.sources.map((source, sourceIndex) => (
+                                      <a
+                                        key={`${source.url}-${sourceIndex}`}
+                                        href={source.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        title={source.snippet}
+                                        className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] hover:border-primary/40 hover:bg-muted transition-colors max-w-full"
+                                      >
+                                        <span className="font-semibold text-primary">[{sourceIndex + 1}]</span>
+                                        <span className="truncate max-w-[180px]">{source.title}</span>
+                                      </a>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
 
                               {!isLoading && index === messages.length - 1 && (
                                 <div className="flex flex-wrap gap-2 mt-4">
@@ -937,6 +1027,10 @@ function TradingAssistantRedesigned({
               <form onSubmit={handleFormSubmit}>
                 <div className="bg-muted/30 rounded-2xl border-2 border-dashed border-border p-3 hover:border-primary/50 transition-colors">
                   <div className="flex items-center gap-3">
+                    <LiveSearchToggle
+                      enabled={webSearchEnabled}
+                      onToggle={() => setWebSearchEnabled(value => !value)}
+                    />
                     <textarea
                       ref={inputRef}
                       value={inputValue}
