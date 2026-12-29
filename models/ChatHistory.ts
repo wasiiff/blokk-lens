@@ -14,6 +14,8 @@ export interface IChatMessage {
       url: string;
       snippet: string;
       publishedDate?: string;
+      favicon?: string;
+      image?: string;
     }[];
   };
 }
@@ -41,6 +43,8 @@ const ChatMessageSchema = new Schema<IChatMessage>({
       url: String,
       snippet: String,
       publishedDate: String,
+      favicon: String,
+      image: String,
     }],
   },
 }, { _id: true }); // Ensure each message gets an _id

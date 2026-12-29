@@ -3,11 +3,11 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Card, CardHeader, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { BarChart3, Play, Trash2, TrendingUp, TrendingDown, Loader2, Calendar, DollarSign } from 'lucide-react';
+import { Play, Trash2, TrendingUp, TrendingDown, Loader2, Calendar, DollarSign } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 
@@ -40,6 +40,7 @@ export default function BacktestRunner({ coinId, coinSymbol }: BacktestRunnerPro
   const router = useRouter();
   const queryClient = useQueryClient();
   const [isOpen, setIsOpen] = useState(false);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [days, setDays] = useState('90');
   const [initialCapital, setInitialCapital] = useState('10000');
   const [minConfidence, setMinConfidence] = useState('60');
@@ -113,29 +114,26 @@ export default function BacktestRunner({ coinId, coinSymbol }: BacktestRunnerPro
 
   if (!session) {
     return (
-      <Card>
-        <CardContent className="p-6 text-center">
-          <BarChart3 className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-          <p className="text-muted-foreground mb-4">Sign in to run backtests</p>
-          <Button onClick={() => router.push('/auth/login')}>Sign In</Button>
-        </CardContent>
-      </Card>
+      <section className="rounded-2xl border border-border/60 bg-card p-4 sm:p-6">
+        <h2 className="text-base font-semibold">Backtest a strategy</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          See how RSI, MACD and moving-average signals would have traded this coin.
+        </p>
+        <Button variant="outline" className="mt-4 w-full" onClick={() => router.push('/auth/login')}>Sign in to run a backtest</Button>
+      </section>
     );
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle className="flex items-center gap-2">
-            <BarChart3 className="w-5 h-5" />
-            Strategy Backtesting
-          </CardTitle>
+    <Card className="gap-4 rounded-2xl border-border/60 py-4 shadow-none sm:py-6">
+      <CardHeader className="px-4 sm:px-6">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold">Backtests</h2>
           <Dialog open={isOpen} onOpenChange={setIsOpen}>
             <DialogTrigger asChild>
-              <Button size="sm" className="gap-2">
+              <Button size="sm" variant="outline" className="gap-2">
                 <Play className="w-4 h-4" />
-                Run Backtest
+                Run backtest
               </Button>
             </DialogTrigger>
             <DialogContent>
@@ -221,7 +219,7 @@ export default function BacktestRunner({ coinId, coinSymbol }: BacktestRunnerPro
           </Dialog>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-4 sm:px-6">
         {isLoading ? (
           <div className="flex items-center justify-center py-8">
             <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
@@ -229,7 +227,7 @@ export default function BacktestRunner({ coinId, coinSymbol }: BacktestRunnerPro
         ) : results && results.length > 0 ? (
           <div className="space-y-4">
             {results.map((result) => (
-              <div key={result._id} className="p-4 rounded-lg border bg-card">
+              <div key={result._id} className="rounded-lg bg-muted/50 p-4">
                 <div className="flex items-start justify-between mb-3">
                   <div>
                     <div className="flex items-center gap-2 mb-1">
@@ -243,21 +241,34 @@ export default function BacktestRunner({ coinId, coinSymbol }: BacktestRunnerPro
                       {new Date(result.startDate).toLocaleDateString()} - {new Date(result.endDate).toLocaleDateString()}
                     </p>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => deleteMutation.mutate(result._id)}
-                    disabled={deleteMutation.isPending}
-                  >
-                    <Trash2 className="w-4 h-4 text-destructive" />
-                  </Button>
+                  {confirmingId === result._id ? (
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      autoFocus
+                      onClick={() => deleteMutation.mutate(result._id)}
+                      onBlur={() => setConfirmingId(null)}
+                      disabled={deleteMutation.isPending}
+                    >
+                      Delete result
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete the ${result.strategyName} result`}
+                      onClick={() => setConfirmingId(result._id)}
+                    >
+                      <Trash2 className="w-4 h-4 text-muted-foreground" />
+                    </Button>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <p className="text-xs text-muted-foreground mb-1">Total Return</p>
                     <p className={`text-lg font-bold flex items-center gap-1 ${
-                      result.totalReturn >= 0 ? 'text-green-500' : 'text-red-500'
+                      result.totalReturn >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'
                     }`}>
                       {result.totalReturn >= 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
                       {result.totalReturn >= 0 ? '+' : ''}{result.totalReturn.toFixed(2)}%
@@ -281,7 +292,7 @@ export default function BacktestRunner({ coinId, coinSymbol }: BacktestRunnerPro
 
                   <div>
                     <p className="text-xs text-muted-foreground mb-1">Max Drawdown</p>
-                    <p className="text-sm font-semibold text-red-500">
+                    <p className="text-sm font-semibold">
                       -{result.maxDrawdown.toFixed(2)}%
                     </p>
                   </div>
@@ -299,13 +310,9 @@ export default function BacktestRunner({ coinId, coinSymbol }: BacktestRunnerPro
             ))}
           </div>
         ) : (
-          <div className="text-center py-8">
-            <BarChart3 className="w-12 h-12 mx-auto mb-4 text-muted-foreground/50" />
-            <p className="text-muted-foreground">No backtest results yet</p>
-            <p className="text-sm text-muted-foreground/70 mt-1">
-              Run a backtest to see how strategies perform
-            </p>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            No results yet. Run one to see how RSI, MACD and moving-average signals would have traded this coin.
+          </p>
         )}
       </CardContent>
     </Card>

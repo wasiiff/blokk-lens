@@ -3,15 +3,10 @@
  * Exa credentials stay on the server — never import this module from a client component.
  */
 
-export interface WebSource {
-  title: string;
-  url: string;
-  snippet: string;
-  publishedDate?: string;
-}
+import type { WebSource } from '@/lib/assistant-stream';
 
 const EXA_SEARCH_URL = 'https://api.exa.ai/search';
-const DEFAULT_RESULTS = 4;
+const DEFAULT_RESULTS = 8;
 const SNIPPET_LENGTH = 320;
 const SEARCH_TIMEOUT_MS = 6000;
 
@@ -53,12 +48,18 @@ function truncate(value: unknown, maxLength: number): string {
   return clean.length > maxLength ? `${clean.slice(0, maxLength).trimEnd()}…` : clean;
 }
 
+function httpUrl(value: unknown): string | undefined {
+  return typeof value === 'string' && /^https?:\/\//i.test(value) ? value : undefined;
+}
+
 interface ExaResult {
   title?: string;
   url?: string;
   text?: string;
   highlights?: string[];
   publishedDate?: string;
+  favicon?: string;
+  image?: string;
 }
 
 /**
@@ -102,9 +103,11 @@ export async function searchWeb(
     const data = (await response.json()) as { results?: ExaResult[] };
     return (data.results ?? []).slice(0, DEFAULT_RESULTS).map((result) => ({
       title: truncate(result.title, 140) || 'Untitled source',
-      url: typeof result.url === 'string' ? result.url : '',
+      url: httpUrl(result.url) ?? '',
       snippet: truncate(result.text ?? result.highlights?.join(' '), SNIPPET_LENGTH),
       publishedDate: result.publishedDate,
+      favicon: httpUrl(result.favicon),
+      image: httpUrl(result.image),
     })).filter((source) => source.url && source.snippet);
   } catch (error) {
     console.error('Exa search error:', error);

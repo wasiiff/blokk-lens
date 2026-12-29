@@ -1,19 +1,26 @@
 "use client";
 
-import { useState, useRef, useEffect, memo } from 'react';
-import { motion, useDragControls, AnimatePresence } from 'framer-motion';
+import { useState, useRef, useSyncExternalStore, memo } from 'react';
+import { motion, useDragControls } from 'framer-motion';
 import { Button } from '@/components/ui/button';
-import { Sparkles, X, Maximize2, Minimize2, GripHorizontal, ExternalLink } from 'lucide-react';
+import { X, Maximize2, Minimize2, GripHorizontal, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import TradingAssistantRedesigned from '@/components/trading-assistant/TradingAssistantRedesigned';
 import { useRouter } from 'next/navigation';
 
+const DESKTOP = '(min-width: 640px)';
+const subscribeDesktop = (onChange: () => void) => {
+  const query = window.matchMedia(DESKTOP);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+};
+
 interface DraggableTradingAssistantProps {
   coinId: string;
   coinSymbol: string;
-  coinName: string;
-  currentPrice?: number;
   isOpen: boolean;
+  /** Bumped every time the page opens the chat; `text` is sent as a question. */
+  request: { id: number; text?: string };
   onClose: () => void;
 }
 
@@ -21,36 +28,24 @@ function DraggableTradingAssistant({
   coinId, 
   coinSymbol, 
   isOpen, 
+  request,
   onClose 
 }: DraggableTradingAssistantProps) {
   /* Shared state */
   const [isMinimized, setIsMinimized] = useState(false);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  // On phones the chat is a fixed sheet, so dragging is desktop only.
+  const isDesktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches, () => true);
   const dragControls = useDragControls();
   const constraintsRef = useRef(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
-  // Handle outside clicks to minimize
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        isOpen && 
-        !isMinimized && 
-        containerRef.current && 
-        !containerRef.current.contains(event.target as Node)
-      ) {
-        setIsMinimized(true);
-      }
-    }
-
-    // Bind the event listener
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => {
-      // Unbind the event listener on clean up
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [isOpen, isMinimized]);
+  // Asking from the page brings a minimized chat back.
+  const [seenRequest, setSeenRequest] = useState(request.id);
+  if (request.id !== seenRequest) {
+    setSeenRequest(request.id);
+    setIsMinimized(false);
+  }
 
   const handleOpenFullChat = () => {
     const url = currentSessionId 
@@ -68,101 +63,87 @@ function DraggableTradingAssistant({
       />
 
       <motion.div
-        ref={containerRef}
-        drag
+        drag={isDesktop}
         dragControls={dragControls}
         dragConstraints={constraintsRef}
         dragListener={false} // Explicitly start drag on specific elements (Header)
         dragMomentum={false}
         dragElastic={0.1}
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={isOpen ? { 
-          opacity: 1,
-          scale: 1, 
-          y: 0,
-        } : { opacity: 0, scale: 0.95, y: 20 }}
-        className={cn(
-          "fixed bottom-24 right-6 z-50 flex flex-col",
-          "bg-background shadow-2xl overflow-hidden border border-border",
-          isMinimized ? "rounded-full" : "rounded-xl",
-          !isOpen && "pointer-events-none" 
-        )}
-        style={{
-          resize: isMinimized ? 'none' : 'both',
-          minWidth: isMinimized ? 'fit-content' : '320px',
-          minHeight: isMinimized ? 'fit-content' : '400px',
-          maxWidth: 'calc(100vw - 48px)',
-          maxHeight: 'calc(100vh - 120px)',
-          width: isMinimized ? 'auto' : '400px',
-          height: isMinimized ? 'auto' : '600px',
-          display: isOpen ? 'flex' : 'none',
+        initial={false}
+        animate={isOpen ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.98 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onClose();
         }}
+        className={cn(
+          "fixed z-50 flex-col overflow-hidden border bg-background shadow-2xl",
+          isOpen ? "flex" : "hidden",
+          isMinimized
+            ? "bottom-6 right-4 rounded-full sm:right-6"
+            : "inset-x-0 bottom-0 top-16 rounded-t-2xl sm:left-auto sm:top-auto sm:bottom-6 sm:right-6 sm:h-[min(700px,calc(100dvh-7.5rem))] sm:max-h-[calc(100dvh-3rem)] sm:min-h-[400px] sm:w-[460px] sm:min-w-[340px] sm:max-w-[calc(100vw-3rem)] sm:resize sm:rounded-2xl"
+        )}
+        role="dialog"
+        aria-label={`Ask about ${coinSymbol.toUpperCase()}`}
       >
         {/* Draggable Header / Chat Bubble */}
         <div 
           onPointerDown={(e) => dragControls.start(e)}
           className={cn(
-            "flex items-center justify-between px-3 py-2 bg-muted/40 cursor-grab active:cursor-grabbing shrink-0 select-none touch-none",
+            "flex shrink-0 touch-none select-none items-center justify-between bg-card py-1.5 pl-3 pr-1.5 sm:cursor-grab sm:active:cursor-grabbing",
             !isMinimized && "border-b border-border"
           )}
         >
           <div className="flex items-center gap-2">
-            <GripHorizontal className="w-4 h-4 text-muted-foreground/50" />
-            <h3 className="text-xs font-semibold flex items-center gap-1.5">
-              {!isMinimized && "AI Assistant"}
-              <span className="px-1.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px]">
-                {coinSymbol.toUpperCase()}
-              </span>
-            </h3>
+            <GripHorizontal aria-hidden className="hidden size-4 text-muted-foreground/50 sm:block" />
+            <h2 className="text-sm font-semibold">
+              {isMinimized ? `${coinSymbol.toUpperCase()} chat` : 'BlokkLens AI'}
+            </h2>
           </div>
-          <div className="flex items-center gap-1 ml-4">
+          <div className="flex items-center gap-0.5 ml-3">
              {/* Open in Main App functionality */}
              {!isMinimized && (
                <Button
                 variant="ghost"
                 size="icon"
                 onClick={handleOpenFullChat}
-                className="h-6 w-6 hover:bg-primary/10 hover:text-primary"
-                title="Open full chat"
+                aria-label="Open full chat"
               >
-                <ExternalLink className="w-3.5 h-3.5" /> 
+                <ExternalLink className="size-4" /> 
               </Button>
              )}
             <Button
               variant="ghost"
               size="icon"
               onClick={() => setIsMinimized(!isMinimized)}
-              className="h-6 w-6"
-              title={isMinimized ? "Maximize" : "Minimize"}
+              aria-label={isMinimized ? "Expand chat" : "Minimize chat"}
             >
-              {isMinimized ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
+              {isMinimized ? <Maximize2 className="size-4" /> : <Minimize2 className="size-4" />}
             </Button>
             {!isMinimized && (
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={onClose}
-                className="h-6 w-6 hover:bg-destructive/10 hover:text-destructive"
-                title="Close"
+                aria-label="Close chat"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="size-4" />
               </Button>
             )}
           </div>
         </div>
 
         {/* Content Area */}
-        {!isMinimized && (
-          <div className="flex-1 w-full h-full overflow-hidden relative bg-background">
+        {/* Hidden, not unmounted, so minimizing keeps the conversation */}
+          <div className={cn("relative min-h-0 w-full flex-1 overflow-hidden", isMinimized && "hidden")}>
             <TradingAssistantRedesigned 
               coinId={coinId} 
               coinSymbol={coinSymbol} 
               isEmbedded={true}
               forceMobile={true}
+              request={request}
               onSessionIdChange={setCurrentSessionId} 
             />
           </div>
-        )}
       </motion.div>
     </>
   );

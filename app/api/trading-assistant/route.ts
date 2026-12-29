@@ -6,7 +6,8 @@ import { TradingAnalyzer } from '@/services/trading-analysis';
 import { getAIModel, AI_CONFIG } from '@/lib/ai-config';
 import { executeTradingAgent } from '@/lib/agents/trading-agent';
 import { checkAIConfig, getSetupInstructions } from '@/lib/check-api-config';
-import { searchWeb, needsWebSearch, buildSearchQuery, formatWebContext, type WebSource } from '@/lib/exa-search';
+import { searchWeb, needsWebSearch, buildSearchQuery, formatWebContext } from '@/lib/exa-search';
+import type { AssistantEvent, WebSource } from '@/lib/assistant-stream';
 
 // Use Node.js runtime for MongoDB support
 export const runtime = 'nodejs';
@@ -35,12 +36,34 @@ interface RequestBody {
   webSearch?: boolean;
 }
 
-function withSourceHeaders(sources: WebSource[], baseHeaders: Record<string, string> = {}): Record<string, string> {
-  const headers = { ...baseHeaders };
-  if (sources.length > 0) {
-    headers['X-Web-Sources'] = encodeURIComponent(JSON.stringify(sources));
-  }
-  return headers;
+type Send = (event: AssistantEvent) => void;
+
+/** Streams events as they happen, so the UI can show the search before the answer starts. */
+function streamEvents(run: (send: Send, signal: AbortSignal) => Promise<void>): Response {
+  const encoder = new TextEncoder();
+  const abort = new AbortController();
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send: Send = (event) => {
+        if (!abort.signal.aborted) controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      };
+      try {
+        await run(send, abort.signal);
+      } catch (error) {
+        if (!abort.signal.aborted) console.error('Trading assistant error:', error);
+        send({ type: 'error', message: "The assistant couldn't finish this answer. Try again in a moment." });
+      }
+      if (!abort.signal.aborted) controller.close();
+    },
+    cancel() {
+      abort.abort();
+    },
+  });
+
+  return new Response(stream, {
+    headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
 }
 
 interface CoinSearchItem {
@@ -316,9 +339,7 @@ export async function POST(req: Request) {
 
     if (!aiConfig.isConfigured) {
       const errorMessage = `# ⚠️ AI Service Not Configured\n\n${aiConfig.message}\n\n${getSetupInstructions()}`;
-      return new Response(errorMessage, {
-        headers: { 'Content-Type': 'text/plain' },
-      });
+      return streamEvents(async (send) => send({ type: 'text', text: errorMessage }));
     }
 
     const session = await getServerSession(authOptions);
@@ -330,118 +351,100 @@ export async function POST(req: Request) {
       // Return a polite redirect message
       const redirectMessage = "I'm specifically designed to help with **cryptocurrency trading and analysis**. 🪙\n\nPlease ask me about:\n- 📊 Price analysis and technical indicators\n- 📈 Trading strategies and entry/exit points\n- ⚠️ Risk assessment and management\n- 💡 Market trends and predictions\n- 📚 Educational content about crypto trading\n\nHow can I help you with your crypto trading journey?";
 
-      return new Response(redirectMessage, {
-        headers: { 'Content-Type': 'text/plain' },
-      });
+      return streamEvents(async (send) => send({ type: 'text', text: redirectMessage }));
     }
 
-    // Use LangGraph agent for advanced queries (backtest, portfolio, predictions)
-    const shouldUseAgent = useAgent || (lastUserMessage?.content.toLowerCase().includes('backtest') ||
-      lastUserMessage?.content.toLowerCase().includes('portfolio') ||
-      lastUserMessage?.content.toLowerCase().includes('predict'));
-    if (shouldUseAgent && lastUserMessage) {
-      try {
-        const marketContext = coinId
-          ? await withTimeout(getMarketContext(coinId), MARKET_CONTEXT_TIMEOUT_MS, null)
-          : null;
+    return streamEvents(async (send, signal) => {
+      const question = lastUserMessage?.content ?? '';
 
-        const shouldSearch = webSearch && needsWebSearch(lastUserMessage.content);
-        const webSources = shouldSearch
-          ? await withTimeout(
-              searchWeb(buildSearchQuery(lastUserMessage.content, marketContext?.coin?.name), { freshness: 'pm' }),
-              WEB_SEARCH_TIMEOUT_MS,
-              []
-            )
-          : [];
-        const groundedMessage = webSources.length > 0
-          ? `${lastUserMessage.content}\n\nLive web context:\n${formatWebContext(webSources)}\nCite useful sources inline as [1], [2], etc.`
-          : lastUserMessage.content;
-
-        const response = await withTimeout(
-          executeTradingAgent(
-            groundedMessage,
-            coinId,
-            marketContext?.coin?.symbol,
-            userPortfolio as any[] | undefined
-          ),
-          AGENT_TIMEOUT_MS,
-          ''
-        );
-
-        if (!response) {
-          throw new Error('Agent timed out. Falling back to standard mode.');
-        }
-
-        return new Response(response, {
-          headers: withSourceHeaders(webSources, { 'Content-Type': 'text/plain' }),
-        });
-      } catch (agentError) {
-        console.error('Agent execution failed, falling back to standard mode:', agentError);
-        // Fall through to standard mode
-      }
-    }
-
-    // Attempt to detect coin if not provided
-    let activeCoinId = coinId;
-    if (!activeCoinId && lastUserMessage) {
-      activeCoinId = detectCoinIdFromText(lastUserMessage.content)
-        ?? await findCoinIdBySearch(lastUserMessage.content)
+      // Attempt to detect coin if not provided
+      const activeCoinId = coinId
+        ?? detectCoinIdFromText(question)
+        ?? await findCoinIdBySearch(question)
         ?? undefined;
-    }
 
-    // Get market context if analyzing a specific coin
-    const marketContext = activeCoinId
-      ? await withTimeout(getMarketContext(activeCoinId), MARKET_CONTEXT_TIMEOUT_MS, null)
-      : null;
+      // Pull current news/events from Exa when the question calls for fresh context.
+      const searchQuery = webSearch && needsWebSearch(question)
+        ? buildSearchQuery(question, activeCoinId?.replace(/-/g, ' '))
+        : '';
+      const search = async (): Promise<WebSource[]> => {
+        if (!searchQuery) return [];
+        send({ type: 'search', query: searchQuery });
+        const sources = await withTimeout(searchWeb(searchQuery, { freshness: 'pm' }), WEB_SEARCH_TIMEOUT_MS, []);
+        send({ type: 'sources', sources });
+        return sources;
+      };
 
-    // Pull current news/events from Exa when the question calls for fresh context.
-    const shouldSearch = Boolean(
-      lastUserMessage && webSearch && needsWebSearch(lastUserMessage.content)
-    );
-    const searchQuery = shouldSearch && lastUserMessage
-      ? buildSearchQuery(lastUserMessage.content, marketContext?.coin?.name)
-      : '';
-    const webSources = shouldSearch
-      ? await withTimeout(searchWeb(searchQuery, { freshness: 'pm' }), WEB_SEARCH_TIMEOUT_MS, [])
-      : [];
+      const [marketContext, webSources] = await Promise.all([
+        activeCoinId ? withTimeout(getMarketContext(activeCoinId), MARKET_CONTEXT_TIMEOUT_MS, null) : null,
+        search(),
+      ]);
 
-    // Build enhanced system prompt with market data + live web context
-    const enhancedPrompt = buildEnhancedPrompt(marketContext, webSources, searchQuery);
+      // Use LangGraph agent for advanced queries (backtest, portfolio, predictions)
+      const shouldUseAgent = useAgent || /backtest|portfolio|predict/i.test(question);
+      if (shouldUseAgent && question) {
+        try {
+          const groundedMessage = webSources.length > 0
+            ? `${question}\n\nLive web context:\n${formatWebContext(webSources)}\nCite useful sources inline as [1], [2], etc.`
+            : question;
 
-    const model = getAIModel();
+          const response = await withTimeout(
+            executeTradingAgent(
+              groundedMessage,
+              coinId,
+              coinId ? marketContext?.coin?.symbol : undefined,
+              userPortfolio as any[] | undefined
+            ),
+            AGENT_TIMEOUT_MS,
+            ''
+          );
 
-    const result = streamText({
-      model,
-      system: enhancedPrompt,
-      messages: messages,
-      temperature: AI_CONFIG.temperature,
-      maxOutputTokens: AI_CONFIG.maxTokens,
-      onFinish: async ({ text }) => {
-        // Save chat history after streaming completes (if user is authenticated)
-        if (session?.user && sessionId && text) {
-          try {
-            // Save both user message and AI response
-            const allMessages: ChatMessage[] = [
-              ...messages,
-              { role: 'assistant', content: text } as ChatMessage
-            ];
-
-            await saveChatHistory(session.user.id, sessionId, allMessages, coinId, marketContext, webSources);
-          } catch (err) {
-            console.error('Failed to save chat history:', err);
+          if (!response) {
+            throw new Error('Agent timed out. Falling back to standard mode.');
           }
-        }
-      },
-    });
 
-    const textStreamResponse = result.toTextStreamResponse();
-    const responseHeaders = new Headers(textStreamResponse.headers);
-    for (const [key, value] of Object.entries(withSourceHeaders(webSources))) {
-      responseHeaders.set(key, value);
-    }
-    return new Response(textStreamResponse.body, {
-      status: textStreamResponse.status,
-      headers: responseHeaders,
+          send({ type: 'text', text: response });
+          return;
+        } catch (agentError) {
+          console.error('Agent execution failed, falling back to standard mode:', agentError);
+          // Fall through to standard mode
+        }
+      }
+
+      const result = streamText({
+        model: getAIModel(),
+        system: buildEnhancedPrompt(marketContext, webSources, searchQuery),
+        messages: messages.map(({ role, content }) => ({ role, content })),
+        temperature: AI_CONFIG.temperature,
+        maxOutputTokens: AI_CONFIG.maxTokens,
+        abortSignal: signal,
+        onFinish: async ({ text }) => {
+          // Save chat history after streaming completes (if user is authenticated)
+          if (session?.user && sessionId && text) {
+            try {
+              // Save both user message and AI response
+              const allMessages: ChatMessage[] = [
+                ...messages,
+                { role: 'assistant', content: text, sources: webSources }
+              ];
+
+              await saveChatHistory(session.user.id, sessionId, allMessages, coinId, marketContext);
+            } catch (err) {
+              console.error('Failed to save chat history:', err);
+            }
+          }
+        },
+      });
+
+      let hasText = false;
+      for await (const part of result.fullStream) {
+        if (part.type === 'error') throw part.error;
+        if (part.type === 'text-delta' && part.text) {
+          hasText = true;
+          send({ type: 'text', text: part.text });
+        }
+      }
+      if (!hasText && !signal.aborted) throw new Error('The model returned an empty answer');
     });
   } catch (error) {
     console.error('Trading assistant error:', error);
@@ -459,8 +462,7 @@ async function saveChatHistory(
   sessionId: string,
   messages: ChatMessage[],
   coinId?: string,
-  marketContext?: Awaited<ReturnType<typeof getMarketContext>>,
-  webSources: WebSource[] = []
+  marketContext?: Awaited<ReturnType<typeof getMarketContext>>
 ) {
   try {
     const dbConnect = (await import('@/lib/db')).default;
@@ -488,11 +490,11 @@ async function saveChatHistory(
             role: msg.role,
             content: msg.content,
             timestamp: new Date(),
-            metadata: coinId || webSources.length > 0 ? {
+            metadata: coinId || msg.sources?.length ? {
               coinId: coinId || undefined,
               coinSymbol: marketContext?.coin.symbol,
               priceAtTime: marketContext?.coin.currentPrice,
-              sources: msg.role === 'assistant' && webSources.length > 0 ? webSources : undefined,
+              sources: msg.sources?.length ? msg.sources : undefined,
             } : undefined,
           })),
         },
