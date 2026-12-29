@@ -1,6 +1,7 @@
 import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { wrapLanguageModel } from 'ai';
 
 const isEnvTruthy = (value?: string) => ['1', 'true', 'yes', 'on'].includes((value || '').toLowerCase());
 
@@ -103,8 +104,7 @@ export const providerType = getActiveProviderType();
 const getProviderNativeDefaultModel = () => {
   if (providerType === 'google') return AI_MODELS.GEMINI_FLASH_2;  // Ultra-fast for real-time
   if (providerType === 'openai') return AI_MODELS.GPT35_TURBO;      // OpenAI fallback
-  // OpenRouter or no specific provider: use verified free model
-  return AI_MODELS.MISTRAL_7B_FREE;  // 🆓 Verified FREE - works reliably
+  return AI_MODELS.NEMOTRON_ULTRA_FREE;
 };
 
 const getConfiguredDefaultModel = () => {
@@ -113,16 +113,9 @@ const getConfiguredDefaultModel = () => {
   return getProviderNativeDefaultModel();
 };
 
-const getConfiguredOpenRouterFallbackModel = () => {
-  const envFallbackModel = process.env.OPENROUTER_FALLBACK_MODEL?.trim();
-  return envFallbackModel || null;
-};
-
 export const AI_MODELS = {
-  // 🆓 VERIFIED FREE MODELS FOR CRYPTO - OpenRouter tested
-  MISTRAL_7B_FREE: 'mistral/mistral-7b-instruct:free',      // 🆓 FREE - Fast, verified working
-  LLAMA2_7B_FREE: 'meta-llama/llama-2-7b-chat:free',         // 🆓 FREE - Reliable fallback
-  OPENROUTER_AUTO: 'openrouter/auto',                         // 🆓 FREE - Auto-routes to available free model
+  // Free on OpenRouter. Free models get retired, so check openrouter.ai/models if this one stops working.
+  NEMOTRON_ULTRA_FREE: 'nvidia/nemotron-3-ultra-550b-a55b:free',
 
   // ⚡ FASTEST PAID MODELS FOR REAL-TIME TRADING
   GROK_41_FAST: 'x-ai/grok-4.1-fast',                         // ⚡ Ultra-fast - Best for real-time crypto analysis
@@ -146,34 +139,8 @@ export const AI_CONFIG = {
   // Uses OPENAI_MODEL when provided, otherwise provider-aware default (FREE models prioritized)
   defaultModel: getConfiguredDefaultModel(),
 
-  // Fallback models if primary fails - VERIFIED FREE models only
-  fallbackModels: (() => {
-    if (providerType === 'openrouter') {
-      const envFallback = getConfiguredOpenRouterFallbackModel();
-
-      return [
-        ...(envFallback ? [envFallback] : []),
-        AI_MODELS.MISTRAL_7B_FREE,               // 🆓 FREE - Fast, verified working
-        AI_MODELS.LLAMA2_7B_FREE,                // 🆓 FREE - Reliable fallback
-        AI_MODELS.OPENROUTER_AUTO,               // 🆓 FREE - Auto-routes to available free
-        AI_MODELS.GROK_41_FAST,                  // ⚡ Ultra-fast for real-time
-        AI_MODELS.GLM_51,                        // 💰 Low cost for market analysis
-        AI_MODELS.QWEN_MAX_THINKING,             // Advanced reasoning
-        AI_MODELS.QWEN_PLUS,                     // Multimodal strength
-      ];
-    }
-
-    return [
-      AI_MODELS.MISTRAL_7B_FREE,       // 🆓 FREE - Start with verified free
-      AI_MODELS.LLAMA2_7B_FREE,        // 🆓 FREE - Reliable crypto analysis
-      AI_MODELS.OPENROUTER_AUTO,       // 🆓 FREE - Auto-route to available
-      AI_MODELS.GROK_41_FAST,          // ⚡ Real-time trading analysis
-      AI_MODELS.GLM_51,                // 💰 Finance-focused market data
-      AI_MODELS.GEMINI_FLASH_2,        // Ultra-fast backup
-      AI_MODELS.QWEN_MAX_THINKING,     // Advanced fallback
-      AI_MODELS.GPT4O,                 // Reliable fallback
-    ];
-  })(),
+  // OpenRouter model used when a request to the primary model fails
+  backupModel: process.env.OPENROUTER_FALLBACK_MODEL?.trim() || AI_MODELS.NEMOTRON_ULTRA_FREE,
 
   // Temperature: 0 = deterministic, 1 = creative
   // For trading analysis, we want balanced creativity with accuracy
@@ -193,14 +160,12 @@ export const AI_CONFIG = {
 } as const;
 
 /**
- * Get configured AI model instance with fallback support
+ * Get the configured AI model, backed up by OpenRouter when OPENROUTER_API_KEY is set
  * 
  * With AI Gateway, you can use models from multiple providers:
  * - Alibaba Qwen: qwen3.5-plus (best overall), qwen3-max-thinking (advanced reasoning), qwen-3-32b (cost-effective)
  * - OpenAI: gpt-4o, gpt-4-turbo (Reliable and fast)
  * - Google: gemini-2.0-pro, gemini-2.0-flash (Good for analysis)
- * 
- * The function will automatically try fallback models if primary fails
  */
 export function getAIModel(modelName?: string, options?: {
   temperature?: number;
@@ -231,34 +196,56 @@ export function getAIModel(modelName?: string, options?: {
 
   // Temperature and maxTokens should be passed to generateText/streamText,
   // as they cannot be configured on the model instance directly in the Vercel AI SDK.
-  return aiProvider(model);
+  const primary = aiProvider(model);
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey || model === AI_CONFIG.backupModel) return primary;
+
+  const backup = createOpenAICompatible({
+    name: 'openrouter',
+    apiKey,
+    baseURL: 'https://openrouter.ai/api/v1',
+  })(AI_CONFIG.backupModel);
+
+  return wrapLanguageModel({
+    model: primary,
+    middleware: {
+      specificationVersion: 'v3',
+      wrapGenerate: ({ params }) => withBackup(
+        params.abortSignal,
+        (abortSignal) => primary.doGenerate({ ...params, abortSignal }),
+        () => backup.doGenerate(params),
+      ),
+      wrapStream: ({ params }) => withBackup(
+        params.abortSignal,
+        (abortSignal) => primary.doStream({ ...params, abortSignal }),
+        () => backup.doStream(params),
+      ),
+    },
+  });
 }
 
+const PRIMARY_TIMEOUT_MS = 20_000;
+
 /**
- * Get AI model with automatic fallback
- * Tries primary model first, then fallbacks if it fails
+ * Run the primary call, and the backup if it fails or doesn't respond in time.
+ * For streams this covers failures before the reply starts, not a stream that breaks midway.
  */
-export async function getAIModelWithFallback() {
-  // Filter fallbacks based on provider compatibility
-  const models = Array.from(new Set([
-    AI_CONFIG.defaultModel,
-    ...AI_CONFIG.fallbackModels.filter(m => {
-      if (providerType === 'google') return m.includes('gemini') || m.includes('google');
-      if (providerType === 'openai') return m.includes('gpt') || m.includes('openai');
-      return true; // OpenRouter/Gateway supports all
-    })
-  ]));
-
-  for (const model of models) {
-    try {
-      return getAIModel(model);
-    } catch (error) {
-      console.warn(`Failed to initialize ${model}, trying next...`);
-      continue;
-    }
+async function withBackup<T>(
+  callerSignal: AbortSignal | undefined,
+  primary: (signal: AbortSignal) => PromiseLike<T>,
+  backup: () => PromiseLike<T>,
+): Promise<T> {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(new Error('Primary AI model timed out')), PRIMARY_TIMEOUT_MS);
+  try {
+    return await primary(callerSignal ? AbortSignal.any([callerSignal, timeout.signal]) : timeout.signal);
+  } catch (error) {
+    if (callerSignal?.aborted) throw error;
+    console.warn(`⚠️ Primary AI model failed, using OpenRouter ${AI_CONFIG.backupModel}:`, error instanceof Error ? error.message : error);
+    return await backup();
+  } finally {
+    clearTimeout(timer);
   }
-
-  throw new Error('All AI models failed to initialize');
 }
 
 /**

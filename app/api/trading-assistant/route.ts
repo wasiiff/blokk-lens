@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { getCoinDetails, getCoinMarketChart } from '@/services/coingecko';
 import { TradingAnalyzer } from '@/services/trading-analysis';
-import { getAIModelWithFallback, AI_CONFIG } from '@/lib/ai-config';
+import { getAIModel, AI_CONFIG } from '@/lib/ai-config';
 import { executeTradingAgent } from '@/lib/agents/trading-agent';
 import { checkAIConfig, getSetupInstructions } from '@/lib/check-api-config';
 import { searchWeb, needsWebSearch, buildSearchQuery, formatWebContext, type WebSource } from '@/lib/exa-search';
@@ -408,7 +408,7 @@ export async function POST(req: Request) {
     // Build enhanced system prompt with market data + live web context
     const enhancedPrompt = buildEnhancedPrompt(marketContext, webSources, searchQuery);
 
-    const model = await getAIModelWithFallback();
+    const model = getAIModel();
 
     const result = streamText({
       model,

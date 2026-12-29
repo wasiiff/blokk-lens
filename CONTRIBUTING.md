@@ -60,7 +60,7 @@ OPENAI_API_KEY=your_openai_api_key
 OPENAI_MODEL=qwen/qwen3.6-plus-preview:free
 
 # Optional OpenRouter fallback model
-OPENROUTER_FALLBACK_MODEL=qwen/qwen3.6-plus-preview:free
+OPENROUTER_FALLBACK_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free
 
 # WalletConnect (for wallet integration)
 NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=your_walletconnect_project_id
