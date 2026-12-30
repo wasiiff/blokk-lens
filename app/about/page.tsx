@@ -1,5 +1,6 @@
 import Link from "next/link"
-import PageShell, { PageHeader, sectionClass } from "@/components/layout/PageShell"
+import CodeMap from "@/components/layout/CodeMap"
+import PageShell, { headingClass, PageHeader, sectionClass } from "@/components/layout/PageShell"
 import { Button } from "@/components/ui/button"
 
 export const metadata = {
@@ -23,16 +24,59 @@ const BUILT_WITH = [
   { name: "shadcn/ui", href: "https://ui.shadcn.com/", text: "the base for buttons, dialogs and inputs" },
 ]
 
+const OTHER_WORK = [
+  { name: "Auto-Grader", href: "https://auto-grader-gui.vercel.app", text: "marks PDF assignments with Gemini" },
+  { name: "Mini Research Team", href: "https://research-assistant-gui.vercel.app", text: "AI research that shows each step of its reasoning" },
+  { name: "Kameha DEX", href: "https://kamehadex.vercel.app/dex", text: "a decentralised exchange with swaps, liquidity and NFTs" },
+  { name: "43 Days of AI Engineering", href: "https://github.com/wasiiff/43-days-of-ai-engineering", text: "a course where every example has been run and measured" },
+]
+
 const linkClass = "font-semibold underline decoration-border decoration-2 underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-ring"
+
+function LinkList({ items }: { items: typeof OTHER_WORK }) {
+  return (
+    <ul className="mt-2">
+      {items.map(({ name, href, text }) => (
+        <li key={name} className="border-b border-border py-4 text-muted-foreground">
+          <a href={href} target="_blank" rel="noopener noreferrer" className={`${linkClass} text-foreground`}>{name}</a>, {text}
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 export default function AboutPage() {
   return (
     <PageShell className={sectionClass}>
-      <PageHeader title="A clearer look at crypto">
-        Blokk Lens puts the market, your wallet and an assistant that cites its sources in one place. It&apos;s free and open source.
+      <PageHeader title="This site, drawn to scale">
+        Every block is a part of Blokk Lens, sized by its lines of code. Open one to read it. The photo is me, the person who makes it.
       </PageHeader>
+      <div className="mt-10">
+        <CodeMap />
+      </div>
 
-      <section className="mt-16">
+      <section className="grid gap-x-16 gap-y-10 pt-20 lg:grid-cols-2">
+        <div>
+          <h2 className={headingClass}>Hi, I&apos;m Wasif</h2>
+          <p className="mt-5 max-w-lg text-lg leading-relaxed text-pretty">
+            I&apos;m a full-stack engineer working on AI agents and Web3. I started Blokk Lens in January 2026. It&apos;s free and the code is
+            public, so you can read it, report a problem or send a fix.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Button className="h-11 bg-foreground px-5 text-background hover:bg-foreground/85" asChild>
+              <a href="https://github.com/wasiiff" target="_blank" rel="noopener noreferrer">Follow me on GitHub</a>
+            </Button>
+            <a href="https://wasifbinnasir.vercel.app" target="_blank" rel="noopener noreferrer" className={linkClass}>My website</a>
+            <a href="https://x.com/wasif_bin_nasir" target="_blank" rel="noopener noreferrer" className={linkClass}>X</a>
+          </div>
+        </div>
+        <div>
+          <h3 className="text-lg font-semibold">Other things I&apos;ve made</h3>
+          <LinkList items={OTHER_WORK} />
+        </div>
+      </section>
+
+      <section className="pt-20">
         <h2 className="text-2xl font-bold tracking-tight">What you can do here</h2>
         <ul className="mt-6 grid pr-px pb-px sm:grid-cols-2 lg:grid-cols-3">
           {TOOLS.map(({ name, href, text }) => (
@@ -47,28 +91,11 @@ export default function AboutPage() {
         <p className="mt-5 text-muted-foreground">Coming next: launching a coin of your own.</p>
       </section>
 
-      <div className="grid gap-14 py-20 lg:grid-cols-2 lg:gap-16">
-        <section>
-          <h2 className="text-2xl font-bold tracking-tight">Built with</h2>
-          <ul className="mt-4">
-            {BUILT_WITH.map(({ name, href, text }) => (
-              <li key={name} className="border-b border-border py-4 text-muted-foreground">
-                <a href={href} target="_blank" rel="noopener noreferrer" className={`${linkClass} text-foreground`}>{name}</a>, {text}
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section>
-          <h2 className="text-2xl font-bold tracking-tight">Who makes it</h2>
-          <p className="mt-4 max-w-md text-lg leading-relaxed text-pretty">
-            Blokk Lens is made by Wasif, a developer. The code is public, so you can read it, report a problem or send a fix.
-          </p>
-          <Button className="mt-6 h-11 bg-foreground px-5 text-background hover:bg-foreground/85" asChild>
-            <a href="https://github.com/wasiiff/blokk-lens" target="_blank" rel="noopener noreferrer">See the code on GitHub</a>
-          </Button>
-          <p className="mt-8 text-sm text-muted-foreground">Nothing on this site is financial advice.</p>
-        </section>
-      </div>
+      <section className="py-20">
+        <h2 className="text-2xl font-bold tracking-tight">Built with</h2>
+        <LinkList items={BUILT_WITH} />
+        <p className="mt-8 text-sm text-muted-foreground">Nothing on this site is financial advice.</p>
+      </section>
     </PageShell>
   )
 }
