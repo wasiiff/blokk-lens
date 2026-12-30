@@ -11,6 +11,7 @@ const GROUPS = [
       { label: "Portfolio", href: "/portfolio" },
       { label: "Watchlist", href: "/favorites" },
       { label: "AI assistant", href: "/trading-assistant" },
+      { label: "What you can ask", href: "/#tools" },
       { label: "Journal", href: "/journal" },
     ],
   },

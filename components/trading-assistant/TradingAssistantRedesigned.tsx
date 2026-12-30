@@ -895,6 +895,11 @@ function TradingAssistantRedesigned({
                     </motion.button>
                   ))}
                 </motion.div>
+                {!isEmbedded && (
+                  <Link href="/#tools" className="mt-5 inline-flex min-h-9 items-center rounded-sm text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                    See everything you can ask
+                  </Link>
+                )}
               </motion.div>
             ) : (
               /* Conversation View */
