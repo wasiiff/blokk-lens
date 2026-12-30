@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Outfit } from "next/font/google";
+import { Archivo, Outfit } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers/providers";
 
@@ -7,6 +7,12 @@ const outfit = Outfit({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800", "900"],
   variable: "--font-outfit",
+});
+
+const archivo = Archivo({
+  subsets: ["latin"],
+  axes: ["wdth"],
+  variable: "--font-archivo",
 });
 
 export const metadata: Metadata = {
@@ -45,7 +51,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`${outfit.variable} font-sans`}>
+      <body className={`${outfit.variable} ${archivo.variable} font-sans`}>
         <Providers>{children}</Providers>
       </body>
     </html>
