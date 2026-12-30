@@ -42,7 +42,7 @@ const POPULAR_TOKENS: Record<string, Array<{ address: string; symbol: string; de
     { address: '0x55d398326f99059ff775485246999027b3197955', symbol: 'USDT', decimals: 18, coingeckoId: 'tether' },
     { address: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d', symbol: 'USDC', decimals: 18, coingeckoId: 'usd-coin' },
     { address: '0x1af3f329e8be154074d8769d1ffa4ee058b1dbc3', symbol: 'DAI', decimals: 18, coingeckoId: 'dai' },
-    { address: '0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c', symbol: 'BTCB', decimals: 18, coingeckoId: 'bitcoin-bep2' },
+    { address: '0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c', symbol: 'BTCB', decimals: 18, coingeckoId: 'binance-bitcoin' },
     { address: '0x2170ed0880ac9a755fd29b2688956bd959f933f8', symbol: 'ETH', decimals: 18, coingeckoId: 'ethereum' },
   ],
   arbitrum: [
@@ -137,14 +137,15 @@ export async function GET(request: NextRequest) {
     if (failedChains.length === EVM_CHAINS.length) throw new Error('No network answered')
 
     const ids = [...new Set(balances.map((item) => item.coingeckoId))]
-    const coins: { id: string; current_price: number | null; image: string }[] = ids.length ? await getMarketCoins({ ids, per_page: 250 }) : []
+    const coins: { id: string; current_price: number | null; price_change_percentage_24h: number | null; image: string }[] = ids.length ? await getMarketCoins({ ids, per_page: 250 }) : []
     const byId = new Map(coins.map((coin) => [coin.id, coin]))
 
     const priced = balances
       .map((item) => {
         const coin = byId.get(item.coingeckoId)
-        const price = coin?.current_price ?? 0
-        return { ...item, price, value: item.balance * price, image: coin?.image ?? '' }
+        // Null, not 0, so the page can say a token has no price.
+        const price = coin?.current_price ?? null
+        return { ...item, price, change24h: coin?.price_change_percentage_24h ?? null, value: item.balance * (price ?? 0), image: coin?.image ?? '' }
       })
       .sort((a, b) => b.value - a.value)
 

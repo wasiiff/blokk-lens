@@ -1,68 +1,20 @@
-'use client'
+import { Skeleton, TrendingItemSkeleton } from "@/components/ui/skeleton"
 
-import { Skeleton } from '@/components/ui/skeleton'
-
-export default function PortfolioLoading() {
+export default function PortfolioLoading({ label }: { label: string }) {
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      {/* Header Skeleton */}
-      <div className="p-6 bg-card border border-border rounded-xl">
-        <div className="flex items-center justify-between">
-          <div className="space-y-2">
-            <Skeleton className="h-8 w-48" />
-            <Skeleton className="h-4 w-32" />
-          </div>
-          <Skeleton className="h-10 w-24" />
-        </div>
-      </div>
-
-      {/* Stats Skeleton */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {[...Array(3)].map((_, i) => (
-          <div key={i} className="p-6 bg-card border border-border rounded-xl">
-            <Skeleton className="h-10 w-10 rounded-lg mb-4" />
-            <Skeleton className="h-4 w-24 mb-2" />
-            <Skeleton className="h-8 w-32" />
-          </div>
+    <div role="status" className="pt-28 pb-20 lg:pt-36">
+      <p className="text-lg font-semibold text-muted-foreground">{label}</p>
+      <Skeleton className="mt-2 h-12 w-72 max-w-full sm:h-18" />
+      <Skeleton className="mt-5 h-5 w-96 max-w-full" />
+      <div aria-hidden="true" className="mt-10 grid h-90 grid-cols-[3fr_1.4fr_1fr] grid-rows-[3fr_2fr] gap-0.5 lg:h-105">
+        {["row-span-2", "", "", "", ""].map((span, i) => (
+          <div key={i} className={`block-pulse rounded-[3px] bg-muted-foreground/40 ${span}`} style={{ animationDelay: `${i * 150}ms` }} />
         ))}
       </div>
-
-      {/* Chart Skeleton */}
-      <div className="p-6 bg-card border border-border rounded-xl">
-        <Skeleton className="h-6 w-48 mb-4" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-
-      {/* Balance Cards Skeleton */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <Skeleton className="h-8 w-48" />
-          <Skeleton className="h-10 w-24" />
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="p-6 bg-card border border-border rounded-xl">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-10 w-10 rounded-full" />
-                  <div className="space-y-2">
-                    <Skeleton className="h-4 w-24" />
-                    <Skeleton className="h-3 w-16" />
-                  </div>
-                </div>
-                <Skeleton className="h-8 w-8 rounded-lg" />
-              </div>
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-16" />
-                <Skeleton className="h-8 w-32" />
-                <div className="flex items-center justify-between pt-2">
-                  <Skeleton className="h-4 w-20" />
-                  <Skeleton className="h-4 w-20" />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+      <div className="mt-16">
+        {Array.from({ length: 5 }, (_, i) => (
+          <TrendingItemSkeleton key={i} />
+        ))}
       </div>
     </div>
   )
