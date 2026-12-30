@@ -3,7 +3,6 @@ import MarketStats from "@/components/coins/MarketStats"
 import TrendingSection from "@/components/coins/TrendingSection"
 import HeroSection from "@/components/layout/HeroSection"
 import PageShell, { headingClass, sectionClass } from "@/components/layout/PageShell"
-import ToolWall from "@/components/layout/ToolWall"
 
 export default function Home() {
   return (
@@ -16,10 +15,6 @@ export default function Home() {
           <MarketStats />
           <TrendingSection />
         </div>
-      </section>
-
-      <section id="tools" className={`${sectionClass} scroll-mt-10 py-14 lg:py-20`}>
-        <ToolWall />
       </section>
 
       <section id="market" className={`${sectionClass} scroll-mt-10 py-14 lg:py-20`}>

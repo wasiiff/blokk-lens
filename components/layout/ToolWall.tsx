@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useState } from "react"
 import { ArrowRight } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { headingClass } from "./PageShell"
+import { PageHeader } from "./PageShell"
 
 /** What the assistant can do, as questions people would type. `yours` marks the ones that use the reader's own account. */
 const TOOLS = [
@@ -44,10 +44,9 @@ export default function ToolWall() {
 
   return (
     <>
-      <h2 className={headingClass}>{TOOLS.length} things you can ask</h2>
-      <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground text-pretty sm:text-lg">
+      <PageHeader title={`${TOOLS.length} things you can ask`}>
         Every block is something the assistant can do with live data. Press one to see how to ask for it.
-      </p>
+      </PageHeader>
 
       <div className="mt-10 grid gap-0.5 lg:grid-cols-[1fr_1.4fr]">
         {/* Stays in view on phones, where the wall is taller than the screen. */}

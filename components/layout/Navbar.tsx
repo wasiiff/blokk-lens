@@ -19,6 +19,8 @@ const LINKS = [
   { label: "Portfolio", href: "/portfolio" },
   { label: "Watchlist", href: "/favorites" },
   { label: "AI assistant", href: "/trading-assistant" },
+  // Too many links for one row on wide screens, where the footer and the assistant lead there.
+  { label: "What you can ask", href: "/ask", menuOnly: true },
   { label: "Journal", href: "/journal" },
   // The bell leads there on wide screens.
   { label: "Alerts", href: "/alerts", menuOnly: true },
