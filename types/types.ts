@@ -15,6 +15,8 @@ export interface MarketCoin {
     price_change_percentage_24h?: number;
     circulating_supply?: number;
     total_supply?: number | null;
+    /** Prices over the last 7 days, oldest first. */
+    sparkline?: number[];
 }
 
 export interface TrendingItem {
@@ -26,6 +28,7 @@ export interface TrendingItem {
     thumb?: string;
     large?: string;
     score?: number;
+    data?: { price?: number; price_change_percentage_24h?: Record<string, number> };
 }
 
 export interface TrendingResponse {

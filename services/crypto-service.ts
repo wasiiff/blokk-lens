@@ -43,6 +43,7 @@ export interface MarketCoinResult {
   high_24h: number;
   low_24h: number;
   total_volume: number;
+  sparkline?: number[];
   source: DataSource;
 }
 
@@ -80,6 +81,7 @@ interface CoinGeckoMarketCoin {
   high_24h: number;
   low_24h: number;
   total_volume: number;
+  sparkline_in_7d?: { price: number[] };
 }
 
 function toMarketCoin(coin: CoinGeckoMarketCoin): MarketCoinResult {
@@ -95,6 +97,10 @@ function toMarketCoin(coin: CoinGeckoMarketCoin): MarketCoinResult {
     high_24h: coin.high_24h,
     low_24h: coin.low_24h,
     total_volume: coin.total_volume,
+    // One price in six is plenty for a small chart and keeps the response light.
+    sparkline: coin.sparkline_in_7d?.price
+      .filter((_, i, all) => (all.length - 1 - i) % 6 === 0)
+      .map((price) => Number(price.toPrecision(6))),
     source: "coingecko",
   };
 }
@@ -102,7 +108,7 @@ function toMarketCoin(coin: CoinGeckoMarketCoin): MarketCoinResult {
 /** Live market rows for specific coins, largest market cap first. CoinGecko only. */
 export async function getCoinsByIds(ids: string[]): Promise<MarketCoinResult[]> {
   if (ids.length === 0) return [];
-  const coins: CoinGeckoMarketCoin[] = await withTimeout(CoinGecko.getMarketCoins({ ids, per_page: 250 }), 10000);
+  const coins: CoinGeckoMarketCoin[] = await withTimeout(CoinGecko.getMarketCoins({ ids, per_page: 250, sparkline: true }), 10000);
   return coins.map(toMarketCoin);
 }
 
@@ -254,7 +260,7 @@ export async function getMarketCoins(options: {
 
   // Try CoinGecko first
   try {
-    const coins = await withTimeout(CoinGecko.getMarketCoins(options), 10000);
+    const coins = await withTimeout(CoinGecko.getMarketCoins({ ...options, sparkline: true }), 10000);
 
     const results: MarketCoinResult[] = coins.map(toMarketCoin);
 

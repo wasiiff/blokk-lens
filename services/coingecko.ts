@@ -85,15 +85,18 @@ export async function getMarketCoins({
     page = 1,
     per_page = 20,
     ids,
+    sparkline = false,
 }: {
     vs_currency?: string;
     page?: number;
     per_page?: number;
     /** Only these coins, when set. */
     ids?: string[];
+    /** Add hourly prices for the last 7 days. */
+    sparkline?: boolean;
 }) {
     return fetcher(
-        `${ACTIVE_BASE_URL}/coins/markets?vs_currency=${vs_currency}&order=market_cap_desc&per_page=${per_page}&page=${page}&sparkline=false${ids ? `&ids=${ids.map(encodeURIComponent).join(",")}` : ""}`
+        `${ACTIVE_BASE_URL}/coins/markets?vs_currency=${vs_currency}&order=market_cap_desc&per_page=${per_page}&page=${page}&sparkline=${sparkline}${ids ? `&ids=${ids.map(encodeURIComponent).join(",")}` : ""}`
     );
 }
 
