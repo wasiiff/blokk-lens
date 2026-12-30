@@ -1,12 +1,13 @@
-import React, { Suspense } from "react"
 import LoginForm from "@/components/auth/LoginForm"
 import WalletLoginForm from "@/components/auth/WalletLoginForm"
 import Link from "next/link"
+import { safePath } from "@/lib/utils"
 import { TrendingUp, Shield, Star } from "lucide-react"
 
-async function LoginPageContent({ searchParams }: { searchParams: Promise<{ method?: string }> }) {
+async function LoginPageContent({ searchParams }: { searchParams: PageProps<"/auth/login">["searchParams"] }) {
   const params = await searchParams
   const method = params?.method
+  const callbackUrl = safePath(typeof params.callbackUrl === "string" ? params.callbackUrl : null)
   const isWalletMethod = method === 'wallet'
   
   return (
@@ -80,7 +81,7 @@ async function LoginPageContent({ searchParams }: { searchParams: Promise<{ meth
 
         <div className="w-full lg:w-1/2 flex items-center justify-center p-6 lg:p-12">
           <div className="w-full max-w-md">
-            {isWalletMethod ? <WalletLoginForm /> : <LoginForm />}
+            {isWalletMethod ? <WalletLoginForm callbackUrl={callbackUrl} /> : <LoginForm callbackUrl={callbackUrl} initialError={params.error ? "That sign-in didn't complete. Try again, or use another method." : undefined} />}
           </div>
         </div>
       </div>
@@ -88,6 +89,6 @@ async function LoginPageContent({ searchParams }: { searchParams: Promise<{ meth
   )
 }
 
-export default function LoginPage({ searchParams }: { searchParams: Promise<{ method?: string }> }) {
+export default function LoginPage({ searchParams }: { searchParams: PageProps<"/auth/login">["searchParams"] }) {
   return <LoginPageContent searchParams={searchParams} />
 }

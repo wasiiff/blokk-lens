@@ -1,63 +1,25 @@
 "use client"
 
 import { ConnectButton } from '@rainbow-me/rainbowkit'
-import { useAccount } from 'wagmi'
-import { useEffect, useState } from 'react'
-import { signIn } from 'next-auth/react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
+import { useWalletSignIn } from '@/lib/hooks/useWalletSignIn'
 
-export default function WalletConnectButton() {
-  const { address, isConnected } = useAccount()
+/** `callbackUrl` must already be a safe path on this site. */
+export default function WalletConnectButton({ callbackUrl = '/' }: { callbackUrl?: string }) {
   const router = useRouter()
-  const [isAuthenticating, setIsAuthenticating] = useState(false)
-
-  useEffect(() => {
-    if (isConnected && address && !isAuthenticating) {
-      handleWalletAuth(address)
-    }
-  }, [isConnected, address])
-
-  const handleWalletAuth = async (walletAddress: string) => {
-    if (isAuthenticating) return
-    
-    setIsAuthenticating(true)
-    try {
-      const normalizedAddress = walletAddress.toLowerCase()
-      
-      // Register/login user with wallet
-      const res = await fetch('/api/auth/wallet', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ walletAddress: normalizedAddress }),
-      })
-
-      if (!res.ok) {
-        const errorData = await res.json()
-        throw new Error(errorData.error || 'Failed to authenticate wallet')
-      }
-
-      const data = await res.json()
-
-      // Sign in with NextAuth using the wallet provider
-      const result = await signIn('wallet', {
-        redirect: false,
-        walletAddress: normalizedAddress,
-      })
-
-      if (result?.ok) {
-        router.push('/')
-        router.refresh()
-      } else {
-        console.error('Sign in failed:', result?.error)
-        throw new Error(result?.error || 'Failed to sign in')
-      }
-    } catch (error) {
-      console.error('Wallet authentication error:', error)
-      alert('Failed to authenticate with wallet. Please try again.')
-    } finally {
-      setIsAuthenticating(false)
-    }
+  const [error, setError] = useState<string | null>(null)
+  const { signing: isAuthenticating, start } = useWalletSignIn({
+    onSignedIn: () => {
+      router.push(callbackUrl)
+      router.refresh()
+    },
+    onError: setError,
+  })
+  const signInWithWallet = () => {
+    setError(null)
+    start()
   }
 
   return (
@@ -67,7 +29,6 @@ export default function WalletConnectButton() {
         chain,
         openAccountModal,
         openChainModal,
-        openConnectModal,
         authenticationStatus,
         mounted,
       }) => {
@@ -98,7 +59,7 @@ export default function WalletConnectButton() {
                     className="w-full h-12 bg-primary/20 border border-primary/30 rounded-xl transition-all flex items-center justify-center gap-3"
                   >
                     <Loader2 className="w-5 h-5 animate-spin text-primary" />
-                    <span className="text-primary font-medium">Authenticating...</span>
+                    <span className="text-primary font-medium">Check your wallet...</span>
                   </button>
                 )
               }
@@ -106,7 +67,7 @@ export default function WalletConnectButton() {
               if (!connected) {
                 return (
                   <button
-                    onClick={openConnectModal}
+                    onClick={signInWithWallet}
                     type="button"
                     className="w-full h-12 bg-white/5 dark:bg-background border border-white/20 dark:border-border hover:bg-white/10 dark:hover:bg-muted hover:border-white/30 dark:hover:border-border/80 rounded-xl transition-all flex items-center justify-center gap-3"
                   >
@@ -142,22 +103,11 @@ export default function WalletConnectButton() {
               return (
                 <div className="flex gap-2">
                   <button
-                    onClick={openChainModal}
+                    onClick={signInWithWallet}
                     type="button"
-                    className="flex items-center gap-2 px-4 h-12 bg-white/5 dark:bg-background border border-white/20 dark:border-border hover:bg-white/10 dark:hover:bg-muted rounded-xl transition-all"
+                    className="flex-1 px-4 h-12 bg-white/5 dark:bg-background border border-white/20 dark:border-border hover:bg-white/10 dark:hover:bg-muted rounded-xl transition-all"
                   >
-                    {chain.hasIcon && (
-                      <div className="w-5 h-5 rounded-full overflow-hidden">
-                        {chain.iconUrl && (
-                          <img
-                            alt={chain.name ?? 'Chain icon'}
-                            src={chain.iconUrl}
-                            className="w-5 h-5"
-                          />
-                        )}
-                      </div>
-                    )}
-                    <span className="card-text text-sm">{chain.name}</span>
+                    <span className="card-text text-sm font-medium">Sign in with wallet</span>
                   </button>
 
                   <button
@@ -172,6 +122,7 @@ export default function WalletConnectButton() {
                 </div>
               )
             })()}
+            {error && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
           </div>
         )
       }}

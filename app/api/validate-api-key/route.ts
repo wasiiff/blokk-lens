@@ -1,7 +1,13 @@
 import { validateApiKey } from "@/services/coingecko";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { NextResponse } from "next/server";
 
 export async function GET() {
+  if (!(await getServerSession(authOptions))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
     const validation = await validateApiKey();
     
@@ -18,7 +24,6 @@ export async function GET() {
         valid: false,
         tier: "unknown",
         message: "Failed to validate API key",
-        error: error instanceof Error ? error.message : "Unknown error",
       },
       { status: 500 }
     );

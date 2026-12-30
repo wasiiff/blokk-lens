@@ -9,6 +9,8 @@ export default function SmoothScrollProvider({
   children: React.ReactNode
 }) {
   useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+
     // Initialize Lenis
     const lenis = new Lenis({
       duration: 1.2,
@@ -22,15 +24,14 @@ export default function SmoothScrollProvider({
     })
 
     // Request animation frame loop
-    function raf(time: number) {
+    let frame = requestAnimationFrame(function raf(time) {
       lenis.raf(time)
-      requestAnimationFrame(raf)
-    }
-
-    requestAnimationFrame(raf)
+      frame = requestAnimationFrame(raf)
+    })
 
     // Cleanup
     return () => {
+      cancelAnimationFrame(frame)
       lenis.destroy()
     }
   }, [])

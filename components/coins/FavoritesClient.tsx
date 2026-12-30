@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react"
 import CoinCard from "./CoinCard"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
+import { loginHref } from "@/lib/utils"
 import { Star, Loader2 } from "lucide-react"
 import { memo, useCallback, useMemo } from "react"
 
@@ -13,7 +14,7 @@ const FavoritesClient = memo(function FavoritesClient() {
   const { data: session, status } = useSession()
   const queryClient = useQueryClient()
 
-  const { data: favorites, isLoading } = useQuery({
+  const { data: favorites, isLoading, isError, refetch } = useQuery({
     queryKey: ["favorites"],
     queryFn: fetchFavorites,
     enabled: !!session,
@@ -59,9 +60,19 @@ const FavoritesClient = memo(function FavoritesClient() {
         <p className="text-muted-foreground mb-6">
           Create an account to track your favorite cryptocurrencies
         </p>
-        <Link href="/auth/login">
+        <Link href={loginHref("/favorites")}>
           <Button>Sign in</Button>
         </Link>
+      </div>
+    )
+  }
+
+  if (isError && !hasFavorites) {
+    return (
+      <div role="alert" className="flex flex-col items-center justify-center py-20 text-center">
+        <h2 className="text-2xl font-semibold text-foreground mb-2">Your favorites didn&apos;t load</h2>
+        <p className="text-muted-foreground mb-6">Your list is safe. Try again in a moment.</p>
+        <Button onClick={() => refetch()}>Try again</Button>
       </div>
     )
   }

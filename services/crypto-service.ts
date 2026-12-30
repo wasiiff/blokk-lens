@@ -81,6 +81,30 @@ interface CoinGeckoMarketCoin {
   total_volume: number;
 }
 
+function toMarketCoin(coin: CoinGeckoMarketCoin): MarketCoinResult {
+  return {
+    id: coin.id,
+    symbol: coin.symbol,
+    name: coin.name,
+    image: coin.image,
+    current_price: coin.current_price,
+    market_cap: coin.market_cap,
+    market_cap_rank: coin.market_cap_rank,
+    price_change_percentage_24h: coin.price_change_percentage_24h,
+    high_24h: coin.high_24h,
+    low_24h: coin.low_24h,
+    total_volume: coin.total_volume,
+    source: "coingecko",
+  };
+}
+
+/** Live market rows for specific coins, largest market cap first. CoinGecko only. */
+export async function getCoinsByIds(ids: string[]): Promise<MarketCoinResult[]> {
+  if (ids.length === 0) return [];
+  const coins: CoinGeckoMarketCoin[] = await withTimeout(CoinGecko.getMarketCoins({ ids, per_page: 250 }), 10000);
+  return coins.map(toMarketCoin);
+}
+
 /**
  * Execute with timeout wrapper
  */
@@ -149,7 +173,7 @@ export async function getCoinPrices(coinIds: string[]): Promise<Record<string, P
   // Try CoinGecko for all coins in batch
   try {
     const coins = await withTimeout(
-      CoinGecko.getMarketCoins({ vs_currency: "usd", page: 1, per_page: 250 }),
+      CoinGecko.getMarketCoins({ ids: coinIds, per_page: 250 }),
       10000
     );
 
@@ -231,20 +255,7 @@ export async function getMarketCoins(options: {
   try {
     const coins = await withTimeout(CoinGecko.getMarketCoins(options), 10000);
 
-    const results: MarketCoinResult[] = coins.map((coin: CoinGeckoMarketCoin) => ({
-      id: coin.id,
-      symbol: coin.symbol,
-      name: coin.name,
-      image: coin.image,
-      current_price: coin.current_price,
-      market_cap: coin.market_cap,
-      market_cap_rank: coin.market_cap_rank,
-      price_change_percentage_24h: coin.price_change_percentage_24h,
-      high_24h: coin.high_24h,
-      low_24h: coin.low_24h,
-      total_volume: coin.total_volume,
-      source: "coingecko" as DataSource,
-    }));
+    const results: MarketCoinResult[] = coins.map(toMarketCoin);
 
     fallbackCache.set(cacheKey, { data: results, timestamp: now, source: "coingecko" });
     return results;
@@ -395,24 +406,7 @@ export async function getCoinDetails(coinId: string): Promise<CoinDetailsResult>
  * Get trending coins (CoinGecko only, no Binance equivalent)
  */
 export async function getTrendingCoins() {
-  try {
-    return await withTimeout(CoinGecko.getTrendingCoins(), 8000);
-  } catch (error) {
-    console.log("[CryptoService] CoinGecko trending failed:", (error as Error).message);
-
-    // Return hardcoded popular coins as fallback
-    return {
-      coins: [
-        { item: { id: "bitcoin", name: "Bitcoin", symbol: "BTC", market_cap_rank: 1 } },
-        { item: { id: "ethereum", name: "Ethereum", symbol: "ETH", market_cap_rank: 2 } },
-        { item: { id: "solana", name: "Solana", symbol: "SOL", market_cap_rank: 5 } },
-        { item: { id: "binancecoin", name: "BNB", symbol: "BNB", market_cap_rank: 4 } },
-        { item: { id: "ripple", name: "XRP", symbol: "XRP", market_cap_rank: 3 } },
-        { item: { id: "cardano", name: "Cardano", symbol: "ADA", market_cap_rank: 8 } },
-        { item: { id: "dogecoin", name: "Dogecoin", symbol: "DOGE", market_cap_rank: 9 } },
-      ],
-    };
-  }
+  return withTimeout(CoinGecko.getTrendingCoins(), 8000);
 }
 
 /**

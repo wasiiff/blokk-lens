@@ -267,6 +267,8 @@ function ChatMarkdown({ children, className, sources }: ChatMarkdownProps) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkBreaks, [remarkCitations, { count: sources?.length ?? 0 }]]}
         components={components as any}
+        // An image URL written by the model could send chat text to another site.
+        disallowedElements={["img"]}
       >
         {content}
       </ReactMarkdown>

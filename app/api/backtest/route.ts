@@ -1,34 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { isValidObjectId } from 'mongoose';
+import { z } from 'zod';
 import { authOptions } from '@/lib/auth';
 import dbConnect from '@/lib/db';
+import { withinLimit } from '@/lib/rate-limit';
+import { coinIdSchema } from '@/lib/validators/coin';
 import BacktestResult from '@/models/BacktestResult';
-import User from '@/models/User';
-import { TradingAnalyzer } from '@/services/trading-analysis';
+import { runBacktest, WARM_UP } from '@/services/backtest';
+import { getCoinMarketChart } from '@/services/crypto-service';
+
+const requestSchema = z.object({
+  coinId: coinIdSchema,
+  coinSymbol: z.string().trim().min(1).max(40),
+  days: z.number().int().min(30).max(365).default(90),
+  initialCapital: z.number().min(1).max(1e9).default(10000),
+  strategyParams: z.object({ minConfidence: z.number().min(0).max(100).default(50) }).default({ minConfidence: 50 }),
+});
+
+const unauthorized = () => NextResponse.json({ error: 'Sign in to use backtests.' }, { status: 401 });
 
 // GET - Fetch user's backtest results
 export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    if (!session) return unauthorized();
+
+    const coinId = req.nextUrl.searchParams.get('coinId');
+    const limit = Math.min(50, Math.max(1, Number(req.nextUrl.searchParams.get('limit')) || 10));
 
     await dbConnect();
-
-    const user = await User.findOne({ email: session.user.email });
-    if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 });
-    }
-
-    const { searchParams } = new URL(req.url);
-    const coinId = searchParams.get('coinId');
-    const limit = parseInt(searchParams.get('limit') || '10');
-
-    const query: any = { userId: user._id };
-    if (coinId) query.coinId = coinId;
-
-    const results = await BacktestResult.find(query)
+    const results = await BacktestResult.find({ userId: session.user.id, ...(coinId && { coinId }) })
       .sort({ createdAt: -1 })
       .limit(limit);
 
@@ -43,174 +45,50 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!session) return unauthorized();
+
+    const parsed = requestSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Check the period, capital and confidence values.' }, { status: 400 });
+    }
+    const { coinId, coinSymbol, days, initialCapital, strategyParams } = parsed.data;
+
+    if (!(await withinLimit(`backtest:${session.user.id}`, 30, 60 * 60))) {
+      return NextResponse.json({ error: 'You have run 30 backtests this hour. Try again later.' }, { status: 429 });
     }
 
-    await dbConnect();
-
-    const user = await User.findOne({ email: session.user.email });
-    if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    // Over 90 days both providers send daily prices. The extra days warm the indicators up,
+    // except on the 1-year range, where 365 days is all the free data plan allows.
+    const chart = await getCoinMarketChart(coinId, 'usd', Math.min(365, Math.max(91, days + WARM_UP)));
+    const points = (chart?.prices ?? []) as [number, number][];
+    if (points.length <= WARM_UP) {
+      return NextResponse.json({ error: 'This coin has too little price history to backtest.' }, { status: 400 });
     }
 
-    const body = await req.json();
-    const {
-      coinId,
-      coinSymbol,
-      days = 90,
-      initialCapital = 10000,
-      strategyName = 'Technical Signals',
-      strategyParams = {},
-    } = body;
-
-    if (!coinId || !coinSymbol) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
-    }
-
-    // Fetch historical price data
-    const response = await fetch(
-      `https://api.coingecko.com/api/v3/coins/${coinId}/market_chart?vs_currency=usd&days=${days}&interval=daily`,
-      {
-        headers: process.env.COINGECKO_API_KEY
-          ? { 'x-cg-demo-api-key': process.env.COINGECKO_API_KEY }
-          : {},
-      }
-    );
-
-    const data = await response.json();
-    const priceData = data.prices?.map((p: [number, number]) => ({
-      timestamp: p[0],
-      price: p[1],
-    })) || [];
-
-    if (priceData.length < 30) {
-      return NextResponse.json(
-        { error: 'Insufficient price data for backtesting' },
-        { status: 400 }
-      );
-    }
-
-    // Run backtest simulation
-    let capital = initialCapital;
-    let position = 0;
-    let trades = 0;
-    let wins = 0;
-    let losses = 0;
-    const tradeHistory: any[] = [];
-    let maxCapital = initialCapital;
-    let maxDrawdown = 0;
-
-    const prices = priceData.map((p: any) => p.price);
-
-    // Simulate trading
-    for (let i = 20; i < prices.length - 1; i++) {
-      const historicalPrices = prices.slice(0, i + 1);
-      const indicators = TradingAnalyzer.analyzePriceData(historicalPrices);
-      const currentPrice = prices[i];
-      const signal = TradingAnalyzer.generateSignals(indicators, currentPrice);
-
-      // Apply strategy parameters with validation
-      let minConfidence = 50;
-      if (strategyParams && typeof strategyParams.minConfidence === 'number') {
-        minConfidence = Math.max(0, Math.min(100, strategyParams.minConfidence));
-      }
-
-      // Buy signal
-      if (signal.signal === 'buy' && position === 0 && signal.confidence >= minConfidence) {
-        position = capital / currentPrice;
-        capital = 0;
-        trades++;
-        tradeHistory.push({
-          type: 'buy',
-          price: currentPrice,
-          date: new Date(priceData[i].timestamp),
-          confidence: signal.confidence,
-        });
-      }
-      // Sell signal
-      else if (signal.signal === 'sell' && position > 0 && signal.confidence >= minConfidence) {
-        capital = position * currentPrice;
-        const profit = capital - initialCapital;
-
-        if (profit > 0) {
-          wins++;
-        } else {
-          losses++;
-        }
-
-        position = 0;
-        trades++;
-        tradeHistory.push({
-          type: 'sell',
-          price: currentPrice,
-          date: new Date(priceData[i].timestamp),
-          confidence: signal.confidence,
-          profit,
-        });
-
-        // Track max drawdown
-        if (capital > maxCapital) {
-          maxCapital = capital;
-        }
-        const drawdown = ((maxCapital - capital) / maxCapital) * 100;
-        if (drawdown > maxDrawdown) {
-          maxDrawdown = drawdown;
-        }
-      }
-    }
-
-    // Close any open position at the end
-    if (position > 0) {
-      capital = position * prices[prices.length - 1];
-      const profit = capital - initialCapital;
-      if (profit > 0) wins++;
-      else losses++;
-    }
-
-    const finalCapital = capital;
-    const totalReturn = ((finalCapital - initialCapital) / initialCapital) * 100;
-    const winRate = trades > 0 ? (wins / trades) * 100 : 0;
-
-    // Calculate Sharpe Ratio (simplified)
-    const returns = tradeHistory
-      .filter((t) => t.type === 'sell' && t.profit !== undefined)
-      .map((t) => (t.profit / initialCapital) * 100);
-
-    let sharpeRatio = 0;
-    if (returns.length > 0) {
-      const avgReturn = returns.reduce((sum, r) => sum + r, 0) / returns.length;
-      const stdDev = Math.sqrt(
-        returns.reduce((sum, r) => sum + Math.pow(r - avgReturn, 2), 0) / returns.length
-      );
-      sharpeRatio = stdDev > 0 ? avgReturn / stdDev : 0;
-    }
-
-    // Save backtest result
-    const result = await BacktestResult.create({
-      userId: user._id,
-      coinId,
-      coinSymbol,
-      strategyName,
-      strategyParams,
-      startDate: new Date(priceData[0].timestamp),
-      endDate: new Date(priceData[priceData.length - 1].timestamp),
+    const start = Math.max(WARM_UP, points.length - days);
+    const { trades, ...summary } = runBacktest(points.map(([, price]) => price), {
       initialCapital,
-      finalCapital,
-      totalReturn,
-      totalTrades: trades,
-      winningTrades: wins,
-      losingTrades: losses,
-      winRate,
-      maxDrawdown,
-      sharpeRatio,
-      tradeHistory: tradeHistory.slice(-20), // Keep last 20 trades
+      minConfidence: strategyParams.minConfidence,
+      start,
+    });
+
+    const result = await BacktestResult.create({
+      userId: session.user.id,
+      coinId,
+      coinSymbol,
+      strategyName: 'Technical Signals',
+      strategyParams,
+      startDate: new Date(points[start][0]),
+      endDate: new Date(points[points.length - 1][0]),
+      initialCapital,
+      ...summary,
+      tradeHistory: trades.slice(-20).map(({ index, ...trade }) => ({ ...trade, date: new Date(points[index][0]) })),
     });
 
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     console.error('Error running backtest:', error);
-    return NextResponse.json({ error: 'Failed to run backtest' }, { status: 500 });
+    return NextResponse.json({ error: 'The backtest didn’t run. The price provider may be busy, so try again.' }, { status: 500 });
   }
 }
 
@@ -218,32 +96,16 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    if (!session) return unauthorized();
 
-    await dbConnect();
-
-    const user = await User.findOne({ email: session.user.email });
-    if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 });
-    }
-
-    const { searchParams } = new URL(req.url);
-    const resultId = searchParams.get('resultId');
-
-    if (!resultId) {
+    const resultId = req.nextUrl.searchParams.get('resultId');
+    if (!isValidObjectId(resultId)) {
       return NextResponse.json({ error: 'Result ID required' }, { status: 400 });
     }
 
-    const result = await BacktestResult.findOneAndDelete({
-      _id: resultId,
-      userId: user._id,
-    });
-
-    if (!result) {
-      return NextResponse.json({ error: 'Result not found' }, { status: 404 });
-    }
+    await dbConnect();
+    const result = await BacktestResult.findOneAndDelete({ _id: resultId, userId: session.user.id });
+    if (!result) return NextResponse.json({ error: 'Result not found' }, { status: 404 });
 
     return NextResponse.json({ message: 'Backtest result deleted successfully' });
   } catch (error) {

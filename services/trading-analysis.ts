@@ -54,23 +54,17 @@ export class TradingAnalyzer {
     return 100 - (100 / (1 + rs));
   }
 
-  // Calculate MACD with proper EMA signal line
+  // MACD (12, 26) with a 9-period EMA of the MACD line as its signal
   static calculateMACD(prices: number[]): { macd: number; signal: number; histogram: number } {
-    const ema12 = this.calculateEMA(prices, 12);
-    const ema26 = this.calculateEMA(prices, 26);
+    const fast = this.emaSeries(prices, 12);
+    const slow = this.emaSeries(prices, 26);
+    if (slow.length === 0) return { macd: 0, signal: 0, histogram: 0 };
 
-    // We need historical MACD values to calculate signal line correctly
-    // This is a simplified version using the last values
-    // For a production system, we'd calculate MACD series and then EMA on that series
-    const macd = ema12 - ema26;
+    const macdLine = slow.map((value, i) => fast[i + fast.length - slow.length] - value);
+    const macd = macdLine[macdLine.length - 1];
+    const signal = this.calculateEMA(macdLine, 9);
 
-    // Approximation for signal line (9-period EMA of MACD)
-    // Since we don't have the full MACD history here, we use a smoothing factor
-    // Ideally we should refactor to process arrays of data
-    const signal = macd * 0.8; // Approximate standard 9-EMA lag
-    const histogram = macd - signal;
-
-    return { macd, signal, histogram };
+    return { macd, signal, histogram: macd - signal };
   }
 
   // Calculate Bollinger Bands
@@ -90,31 +84,22 @@ export class TradingAnalyzer {
 
   // Calculate Stochastic RSI
   static calculateStochRSI(prices: number[], period: number = 14): { k: number; d: number } {
-    if (prices.length < period * 2) return { k: 50, d: 50 };
+    if (prices.length < period * 2 + 5) return { k: 50, d: 50 };
 
-    // Calculate RSI series
-    const rsiSeries: number[] = [];
-    for (let i = 0; i < period + 3; i++) { // Calculate enough for smoothing
-      const slice = prices.slice(0, prices.length - i);
-      rsiSeries.unshift(this.calculateRSI(slice, period));
-    }
+    // %K smooths 3 raw values and %D smooths 3 %K values, so 5 raw values are needed.
+    const RAW = 5;
+    const rsiSeries = Array.from({ length: period + RAW - 1 }, (_, i) =>
+      this.calculateRSI(prices.slice(0, prices.length - (period + RAW - 2 - i)), period)
+    );
+    const raw = Array.from({ length: RAW }, (_, i) => {
+      const window = rsiSeries.slice(i, i + period);
+      const min = Math.min(...window);
+      const max = Math.max(...window);
+      return max === min ? 50 : ((window[period - 1] - min) / (max - min)) * 100;
+    });
+    const k = [0, 1, 2].map((i) => (raw[i] + raw[i + 1] + raw[i + 2]) / 3);
 
-    const currentRSI = rsiSeries[rsiSeries.length - 1];
-    const rsiSlice = rsiSeries.slice(-period);
-    const minRSI = Math.min(...rsiSlice);
-    const maxRSI = Math.max(...rsiSlice);
-
-    // Stochastic RSI formula
-    let stochRSI = 50;
-    if (maxRSI !== minRSI) {
-      stochRSI = ((currentRSI - minRSI) / (maxRSI - minRSI)) * 100;
-    }
-
-    // K is typically 3-period SMA of StochRSI
-    const k = stochRSI; // Simplified
-    const d = stochRSI; // Simplified
-
-    return { k, d };
+    return { k: k[2], d: (k[0] + k[1] + k[2]) / 3 };
   }
 
   // Calculate Pivot Points (Standard)
@@ -128,19 +113,22 @@ export class TradingAnalyzer {
     return { pivot, r1, s1, r2, s2 };
   }
 
-  // Calculate Exponential Moving Average
-  static calculateEMA(prices: number[], period: number): number {
-    if (prices.length === 0) return 0;
-    if (prices.length < period) return prices[prices.length - 1];
+  // Exponential moving average at every point, starting once `period` prices exist
+  private static emaSeries(prices: number[], period: number): number[] {
+    if (prices.length < period) return [];
 
     const multiplier = 2 / (period + 1);
-    let ema = prices.slice(0, period).reduce((sum, price) => sum + price, 0) / period;
-
+    const series = [this.calculateSMA(prices.slice(0, period), period)];
     for (let i = period; i < prices.length; i++) {
-      ema = (prices[i] - ema) * multiplier + ema;
+      const previous = series[series.length - 1];
+      series.push((prices[i] - previous) * multiplier + previous);
     }
+    return series;
+  }
 
-    return ema;
+  // Calculate Exponential Moving Average
+  static calculateEMA(prices: number[], period: number): number {
+    return this.emaSeries(prices, period).at(-1) ?? prices.at(-1) ?? 0;
   }
 
   // Calculate Volatility (standard deviation)

@@ -50,7 +50,7 @@ export async function GET(req: Request) {
   const per_page = Math.min(Number(searchParams.get("per_page") || 20), 250); // Cap at 250 (CoinGecko limit)
 
   // Validate inputs
-  if (page < 1 || per_page < 1) {
+  if (!Number.isInteger(page) || !Number.isInteger(per_page) || page < 1 || page > 100 || per_page < 1) {
     return NextResponse.json(
       { error: "Invalid page or per_page parameter" },
       { status: 400 }

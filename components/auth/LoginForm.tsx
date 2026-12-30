@@ -16,14 +16,15 @@ import WalletConnectButton from "./WalletConnectButton"
 
 type FormData = z.infer<typeof loginSchema>
 
-function LoginForm() {
+/** `callbackUrl` must already be a safe path on this site. */
+function LoginForm({ callbackUrl, initialError }: { callbackUrl: string; initialError?: string }) {
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<FormData>({ resolver: zodResolver(loginSchema) })
 
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(initialError ?? null)
   const [showPassword, setShowPassword] = useState(false)
 
   const router = useRouter()
@@ -39,17 +40,17 @@ function LoginForm() {
     if (res?.error) {
       setError(res.error)
     } else if (res?.ok) {
-      router.push("/")
+      router.push(callbackUrl)
     }
-  }, [router])
+  }, [router, callbackUrl])
 
   const togglePassword = useCallback(() => {
     setShowPassword((s) => !s)
   }, [])
 
   const handleGoogleSignIn = useCallback(() => {
-    signIn("google", { callbackUrl: "/" })
-  }, [])
+    signIn("google", { callbackUrl })
+  }, [callbackUrl])
 
   return (
     <div className="w-full max-w-md">
@@ -92,12 +93,7 @@ function LoginForm() {
 
             {/* Password */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-medium card-text">Password</label>
-                <Link href="/auth/forgot" className="text-xs card-text-muted hover:text-primary transition-colors">
-                  Forgot password?
-                </Link>
-              </div>
+              <label className="text-sm font-medium card-text">Password</label>
               <div className="relative group">
                 <div className="absolute left-4 top-1/2 -translate-y-1/2 card-text-muted group-focus-within:text-primary transition-colors">
                   <Lock className="w-5 h-5" />
@@ -174,12 +170,12 @@ function LoginForm() {
             </Button>
 
             {/* Wallet Connect */}
-            <WalletConnectButton />
+            <WalletConnectButton callbackUrl={callbackUrl} />
 
             {/* Sign up link */}
             <p className="text-center text-sm card-text-muted mt-6">
               Don&apos;t have an account?{" "}
-              <Link href="/auth/register" className="text-primary hover:text-primary/80 font-medium transition-colors">
+              <Link href={`/auth/register?callbackUrl=${encodeURIComponent(callbackUrl)}`} className="text-primary hover:text-primary/80 font-medium transition-colors">
                 Create one
               </Link>
             </p>

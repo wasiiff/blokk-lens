@@ -1,28 +1,39 @@
 import { connectDB } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
+import { clientIp, withinLimit } from "@/lib/rate-limit";
+import { signupSchema } from "@/lib/validators/auth";
+import { WALLET_EMAIL_DOMAIN } from "@/lib/wallet-auth";
 import User from "@/models/User";
-import z from "zod";
 
-const schema = z.object({
-    name: z.string(),
-    email: z.string().email(),
-    password: z.string().min(6),
-});
+const TAKEN = { error: "An account with this email already exists. Sign in instead." };
 
 export async function POST(req: Request) {
-    const body = await req.json();
-    const { name, email, password } = schema.parse(body);
-    await connectDB()
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-        return Response.json(
-            { error: "User already exists" },
-            { status: 400 }
-        );
+    const parsed = signupSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+        return Response.json({ error: parsed.error.issues[0].message }, { status: 400 });
+    }
+    const { name, password } = parsed.data;
+    const email = parsed.data.email.toLowerCase();
+    if (email.endsWith(WALLET_EMAIL_DOMAIN)) {
+        return Response.json({ error: "Use your wallet to sign in to this account." }, { status: 400 });
     }
 
-    const hashedPassword = await hashPassword(password);
-    const savedUser = await User.create({ name, email, password: hashedPassword, provider: "credentials" });
-    return Response.json({ success: true });
+    try {
+        if (!(await withinLimit(`register:${clientIp(req.headers)}`, 10, 60 * 60))) {
+            return Response.json({ error: "Too many new accounts from this network. Try again in an hour." }, { status: 429 });
+        }
 
+        await connectDB();
+        if (await User.exists({ email: { $in: [email, parsed.data.email] } })) {
+            return Response.json(TAKEN, { status: 409 });
+        }
+
+        await User.create({ name, email, password: await hashPassword(password), provider: "credentials" });
+        return Response.json({ success: true }, { status: 201 });
+    } catch (error) {
+        // Two sign-ups at the same moment: the unique index stops the second.
+        if ((error as { code?: number }).code === 11000) return Response.json(TAKEN, { status: 409 });
+        console.error("Registration failed:", error);
+        return Response.json({ error: "Your account wasn't created. Try again in a moment." }, { status: 500 });
+    }
 }

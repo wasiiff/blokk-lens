@@ -158,7 +158,6 @@ blokk-lens/
 │   ├── api/                      # API Routes
 │   │   ├── auth/                 # Authentication endpoints
 │   │   │   ├── register/         # User registration
-│   │   │   ├── wallet/           # Wallet authentication
 │   │   │   └── [...nextauth]/    # NextAuth configuration
 │   │   ├── chat-history/         # AI chat history
 │   │   ├── coins/                # Cryptocurrency data endpoints
@@ -345,8 +344,9 @@ blokk-lens/
 - **Multiple Auth Methods**: Email/password and wallet-based authentication
 - **Secure Password Hashing**: bcrypt encryption for user passwords
 - **JWT Sessions**: Secure session management with NextAuth.js
-- **Wallet Signatures**: Cryptographic signature verification for wallet login
-- **Protected Routes**: Middleware-based route protection
+- **Wallet Signatures**: Sign-In with Ethereum. The server checks the signature, site, age and one-time token
+- **Protected Routes**: The AI assistant page and the APIs for chats, favorites and backtests need a session
+- **Rate Limits**: Sign-in, sign-up, the assistant, backtests and portfolio reads are limited, counted in MongoDB
 
 ### User Experience
 - **Favorites System**: Save and quickly access your favorite coins
@@ -365,7 +365,6 @@ blokk-lens/
 
 ### Authentication
 - `POST /api/auth/register` - User registration
-- `POST /api/auth/wallet` - Wallet-based authentication
 - `GET/POST /api/auth/[...nextauth]` - NextAuth endpoints
 
 ### Cryptocurrency Data
@@ -393,7 +392,7 @@ blokk-lens/
 - `DELETE /api/favorites` - Remove coin from favorites
 
 ### AI Trading Assistant
-- `POST /api/trading-assistant` - AI-powered trading analysis and chat
+- `POST /api/trading-assistant` - AI-powered trading analysis and chat (needs a session)
   - Streaming responses
   - Technical analysis integration
   - Market data integration
@@ -411,7 +410,7 @@ blokk-lens/
 
 ### Utilities
 - `GET /api/prices` - Fetch real-time prices for multiple coins
-- `POST /api/validate-api-key` - Validate CoinGecko API key
+- `/api/validate-api-key` - Validate CoinGecko API key (needs a session)
 
 ## Performance Optimizations ⚡
 

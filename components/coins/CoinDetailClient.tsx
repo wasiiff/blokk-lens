@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { CoinDetailSkeleton } from "@/components/ui/skeleton"
 import { coinPrompts } from "@/lib/coin-prompts"
 import { formatCompact, formatPercent, formatPrice } from "@/lib/format"
-import { cn } from "@/lib/utils"
+import { cn, loginHref } from "@/lib/utils"
 import { fetchCoinDetails, addFavorite, removeFavorite, fetchFavorites } from "@/services/queries"
 import type { CoinDetails } from "@/types/types"
 
@@ -63,7 +63,12 @@ export default function CoinDetailClient({ coinId }: { coinId: string }) {
   const saved = Array.isArray(favorites) && favorites.some((fav) => fav.id === coinId)
   const isFavorite = favorite.isPending ? favorite.variables : saved
 
+  // The assistant needs an account. A question asked while signed out waits in the full chat.
   const openChat = (text?: string) => {
+    if (!session) {
+      router.push(loginHref(text ? `/trading-assistant?q=${encodeURIComponent(text)}` : `/coins/${coinId}`))
+      return
+    }
     setChatRequest((previous) => ({ id: previous.id + 1, text }))
     setIsChatOpen(true)
   }
@@ -121,10 +126,10 @@ export default function CoinDetailClient({ coinId }: { coinId: string }) {
           </div>
           <Button
             variant="outline"
-            onClick={() => (session ? favorite.mutate(!isFavorite) : router.push("/auth/login"))}
+            onClick={() => (session ? favorite.mutate(!isFavorite) : router.push(loginHref(`/coins/${coinId}`)))}
             disabled={favorite.isPending}
             aria-pressed={isFavorite}
-            aria-label={isFavorite ? "Remove from watchlist" : "Add to watchlist"}
+            aria-label={isFavorite ? "Watching, on your watchlist" : "Watch, add to your watchlist"}
             className="h-10 min-w-10 rounded-full"
           >
             <Star className={cn("size-4", isFavorite && "fill-amber-500 text-amber-500")} />

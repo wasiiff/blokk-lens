@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { useSession } from "next-auth/react"
 import { memo, useCallback } from "react"
 import Image from "next/image"
+import { formatCompact, formatPrice } from "@/lib/format"
 
 interface CoinCardProps {
   coin: MarketCoin
@@ -26,14 +27,7 @@ const CoinCard = memo(function CoinCard({ coin, isFavorite, onToggleFavorite }: 
     }
   }, [coin.id, onToggleFavorite])
 
-  const formattedPrice = coin.current_price.toLocaleString(undefined, { 
-    minimumFractionDigits: 2, 
-    maximumFractionDigits: 2 
-  })
-
-  const formattedMarketCap = coin.market_cap 
-    ? `${(coin.market_cap / 1e9).toFixed(2)}B`
-    : null
+  const formattedMarketCap = coin.market_cap ? formatCompact(coin.market_cap, true) : null
 
   const formattedPriceChange = Math.abs(coin.price_change_percentage_24h ?? 0).toFixed(2)
 
@@ -42,14 +36,17 @@ const CoinCard = memo(function CoinCard({ coin, isFavorite, onToggleFavorite }: 
       <div className="flex items-start justify-between mb-4">
         <Link href={`/coins/${coin.id}`} className="flex items-center gap-3 flex-1">
           <div className="relative w-12 h-12">
-            <Image
-              src={coin.image}
-              alt={coin.name}
-              width={48}
-              height={48}
-              className="rounded-full ring-2 ring-border group-hover:ring-primary/40 transition-all duration-300"
-              loading="lazy"
-            />
+            {/* CoinGecko sends a bare file name when a coin has no logo. */}
+            {coin.image?.startsWith("https://") && (
+              <Image
+                src={coin.image}
+                alt={coin.name}
+                width={48}
+                height={48}
+                className="rounded-full ring-2 ring-border group-hover:ring-primary/40 transition-all duration-300"
+                loading="lazy"
+              />
+            )}
           </div>
           <div>
             <h3 className="font-semibold card-text group-hover:text-primary transition-all duration-300">
@@ -82,7 +79,7 @@ const CoinCard = memo(function CoinCard({ coin, isFavorite, onToggleFavorite }: 
         <div className="space-y-3">
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-bold card-text">
-              ${formattedPrice}
+              {formatPrice(coin.current_price)}
             </span>
           </div>
 
@@ -114,7 +111,7 @@ const CoinCard = memo(function CoinCard({ coin, isFavorite, onToggleFavorite }: 
               <div className="flex items-center justify-between">
                 <span className="text-xs card-text-muted">Market Cap</span>
                 <span className="text-sm font-medium card-text">
-                  ${formattedMarketCap}
+                  {formattedMarketCap}
                 </span>
               </div>
             </div>

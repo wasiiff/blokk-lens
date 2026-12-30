@@ -4,6 +4,7 @@ import React, { useState, useCallback, memo } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { signIn } from "next-auth/react"
+import { loginHref } from "@/lib/utils"
 import { signupSchema } from "@/lib/validators/auth"
 import { z } from "zod"
 import { useRouter } from "next/navigation"
@@ -15,7 +16,8 @@ import { User, Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, Check } from "lucid
 
 type FormData = z.infer<typeof signupSchema>
 
-function SignupForm() {
+/** `callbackUrl` must already be a safe path on this site. */
+function SignupForm({ callbackUrl }: { callbackUrl: string }) {
   const {
     register,
     handleSubmit,
@@ -45,19 +47,19 @@ function SignupForm() {
       }
 
       setSuccess("Account created successfully!")
-      setTimeout(() => router.push("/auth/login"), 1500)
-    } catch (err) {
+      setTimeout(() => router.push(loginHref(callbackUrl)), 1500)
+    } catch {
       setError("Network error. Please try again.")
     }
-  }, [router])
+  }, [router, callbackUrl])
 
   const togglePassword = useCallback(() => {
     setShowPassword((s) => !s)
   }, [])
 
   const handleGoogleSignIn = useCallback(() => {
-    signIn("google", { callbackUrl: "/" })
-  }, [])
+    signIn("google", { callbackUrl })
+  }, [callbackUrl])
 
   return (
     <div className="w-full max-w-md">
@@ -130,7 +132,7 @@ function SignupForm() {
                 <Input
                   className="pl-12 pr-12 h-12 bg-white/5 dark:bg-background border-white/20 dark:border-border focus:border-primary/50 rounded-xl transition-all card-text"
                   type={showPassword ? "text" : "password"}
-                  placeholder="Min. 6 characters"
+                  placeholder="Min. 8 characters"
                   {...register("password")}
                 />
                 <button
@@ -209,7 +211,7 @@ function SignupForm() {
             {/* Sign in link */}
             <p className="text-center text-sm card-text-muted mt-6">
               Already have an account?{" "}
-              <Link href="/auth/login" className="text-primary hover:text-primary/80 font-medium transition-colors">
+              <Link href={loginHref(callbackUrl)} className="text-primary hover:text-primary/80 font-medium transition-colors">
                 Sign in
               </Link>
             </p>

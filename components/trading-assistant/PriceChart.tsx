@@ -79,7 +79,7 @@ export default function PriceChart({ coinId, children }: { coinId: string; child
               key={p.label}
               type="button"
               aria-pressed={p.days === days}
-              aria-label={p.name}
+              aria-label={`${p.label}, ${p.name}`}
               onClick={() => setDays(p.days)}
               className={cn(
                 'h-9 flex-1 rounded-md px-2 text-sm sm:px-3 font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:h-8',

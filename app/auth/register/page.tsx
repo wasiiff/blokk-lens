@@ -1,13 +1,15 @@
 import React from "react"
 import SignupForm from "@/components/auth/SignupForm"
 import Link from "next/link"
+import { safePath } from "@/lib/utils"
 import { BarChart3, Bell, Globe, Sparkles } from "lucide-react"
 
 export const metadata = {
   title: "Create account — BLOKK LENS",
 }
 
-export default function Page() {
+export default async function Page({ searchParams }: PageProps<"/auth/register">) {
+  const { callbackUrl } = await searchParams
   return (
     <div className="min-h-screen bg-background relative overflow-hidden">
       {/* Background geometric pattern */}
@@ -26,7 +28,7 @@ export default function Page() {
         {/* Left side - Form */}
         <div className="w-full lg:w-1/2 flex items-center justify-center p-6 lg:p-12">
           <div className="w-full max-w-md">
-            <SignupForm />
+            <SignupForm callbackUrl={safePath(typeof callbackUrl === "string" ? callbackUrl : null)} />
           </div>
         </div>
 

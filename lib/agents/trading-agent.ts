@@ -10,6 +10,7 @@
  */
 
 import { TradingAnalyzer } from "@/services/trading-analysis";
+import { runBacktest, WARM_UP } from "@/services/backtest";
 import { getAIModel } from "@/lib/ai-config";
 import { generateText } from "ai";
 
@@ -86,7 +87,7 @@ async function technicalAnalysisNode(state: TradingAgentState): Promise<Partial<
     let priceData = state.priceData;
     if (!priceData && state.coinId) {
       const response = await fetch(
-        `https://api.coingecko.com/api/v3/coins/${state.coinId}/market_chart?vs_currency=usd&days=90&interval=daily`,
+        `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(state.coinId)}/market_chart?vs_currency=usd&days=90&interval=daily`,
         {
           headers: process.env.COINGECKO_API_KEY
             ? { "x-cg-demo-api-key": process.env.COINGECKO_API_KEY }
@@ -217,70 +218,12 @@ async function backtestNode(state: TradingAgentState): Promise<Partial<TradingAg
   try {
     const { priceData } = state;
 
-    if (!priceData || priceData.length < 30) {
+    if (!priceData || priceData.length <= WARM_UP) {
       return { backtestResults: null };
     }
 
-    // Simple backtest simulation
-    let capital = 10000; // Starting capital
-    let position = 0; // Current position
-    let trades = 0;
-    let wins = 0;
-    const tradeHistory: any[] = [];
-
-    // Simulate trading based on signals
-    for (let i = 20; i < priceData.length - 1; i++) {
-      const prices = priceData.slice(0, i + 1);
-      const indicators = TradingAnalyzer.analyzePriceData(prices);
-      const currentPrice = prices[prices.length - 1];
-      const signal = TradingAnalyzer.generateSignals(indicators, currentPrice);
-
-      // Buy signal
-      if (signal.signal === "buy" && position === 0 && signal.confidence > 50) {
-        position = capital / currentPrice;
-        capital = 0;
-        trades++;
-        tradeHistory.push({
-          type: "buy",
-          price: currentPrice,
-          date: i,
-          confidence: signal.confidence,
-        });
-      }
-      // Sell signal
-      else if (signal.signal === "sell" && position > 0 && signal.confidence > 50) {
-        capital = position * currentPrice;
-        const profit = capital - 10000;
-        if (profit > 0) wins++;
-        position = 0;
-        trades++;
-        tradeHistory.push({
-          type: "sell",
-          price: currentPrice,
-          date: i,
-          confidence: signal.confidence,
-          profit,
-        });
-      }
-    }
-
-    // Close any open position
-    if (position > 0) {
-      capital = position * priceData[priceData.length - 1];
-    }
-
-    const finalReturn = ((capital - 10000) / 10000) * 100;
-    const winRate = trades > 0 ? (wins / trades) * 100 : 0;
-
-    const backtestResults = {
-      initialCapital: 10000,
-      finalCapital: capital,
-      totalReturn: finalReturn,
-      totalTrades: trades,
-      winningTrades: wins,
-      winRate,
-      tradeHistory: tradeHistory.slice(-10), // Last 10 trades
-    };
+    const { trades, ...summary } = runBacktest(priceData, { initialCapital: 10000, minConfidence: 51 });
+    const backtestResults = { initialCapital: 10000, ...summary, tradeHistory: trades.slice(-10) };
 
     return { backtestResults };
   } catch (error) {
@@ -302,7 +245,7 @@ async function communityAnalysisNode(state: TradingAgentState): Promise<Partial<
 
     // Fetch community data from CoinGecko
     const response = await fetch(
-      `https://api.coingecko.com/api/v3/coins/${coinId}?localization=false&tickers=false&market_data=false&community_data=true&developer_data=false`,
+      `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(coinId)}?localization=false&tickers=false&market_data=false&community_data=true&developer_data=false`,
       {
         headers: process.env.COINGECKO_API_KEY
           ? { "x-cg-demo-api-key": process.env.COINGECKO_API_KEY }

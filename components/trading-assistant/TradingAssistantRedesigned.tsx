@@ -28,7 +28,7 @@ import {
   Plus,
   Globe,
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, loginHref } from '@/lib/utils';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import ChatMarkdown from './ChatMarkdown';
 import { WebSearch } from '@/components/ui/web-search';
@@ -56,6 +56,8 @@ interface Message {
   search?: { query: string; status: 'searching' | 'done' };
   /** Set when the answer failed; `content` then holds whatever arrived first. */
   error?: string;
+  /** The session ended, so signing in is the way forward and not trying again. */
+  signedOut?: boolean;
 }
 
 interface ChatSession {
@@ -204,15 +206,17 @@ function TradingAssistantRedesigned({
   onSessionIdChange
 }: TradingAssistantRedesignedProps) {
   const { data: session } = useSession();
+  const searchParams = useSearchParams();
+  // A question from another page is filled in but never sent by itself: a link must not spend someone's quota.
+  const [inputValue, setInputValue] = useState(() => (isEmbedded ? '' : (searchParams.get('q') ?? '').slice(0, 1000)));
   const [sessionId, setSessionId] = useState(() => `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
-  const [inputValue, setInputValue] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [webSearchEnabled, setWebSearchEnabled] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false); // Default to closed for mobile-first
   const [chatHistory, setChatHistory] = useState<ChatSession[]>([]);
-  const searchParams = useSearchParams();
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const router = useRouter();
   const querySessionId = searchParams.get('sessionId');
 
@@ -357,9 +361,8 @@ function TradingAssistantRedesigned({
     }
   };
 
-  const deleteChatSession = async (sid: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    
+  const deleteChatSession = async (sid: string) => {
+    setConfirmingId(null);
     try {
       const res = await fetch(`/api/chat-history?sessionId=${sid}`, {
         method: 'DELETE',
@@ -465,14 +468,12 @@ function TradingAssistantRedesigned({
       });
 
       if (!response.ok) {
-        let errorMsg = 'Failed to get response';
-        try {
-          const errorData = await response.json();
-          errorMsg = errorData.error || errorData.message || errorMsg;
-        } catch {
-          errorMsg = response.statusText;
-        }
-        throw new Error(errorMsg);
+        const body = await response.json().catch(() => null);
+        updateAnswer(() => ({
+          error: body?.error ?? 'The assistant is not available right now. Try again in a moment.',
+          signedOut: response.status === 401,
+        }));
+        return;
       }
 
       if (!response.body) throw new Error('Empty response');
@@ -618,17 +619,10 @@ function TradingAssistantRedesigned({
              <div className="w-64 flex flex-col h-full">
               {/* Header with logo and close button */}
         <div className="h-14 px-4 flex items-center justify-between border-b border-dashed border-border">
-          <div 
-            className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"
-            onClick={() => router.push('/')}
-          >
-            <div className="w-6 h-6 flex items-center justify-center">
-              <Logo size="sm" className="w-full h-full text-primary" />
-            </div>
-            <div>
-              <h1 className="text-sm font-bold">BlokkLens</h1>
-            </div>
-          </div>
+          <Link href="/" className="flex items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Logo size="sm" className="size-6" />
+            <span className="text-sm font-bold">BlokkLens</span>
+          </Link>
           {/* Close button for mobile only */}
           <Button
             variant="ghost"
@@ -654,7 +648,7 @@ function TradingAssistantRedesigned({
 
               {/* Chat History */}
         <div className="flex-1 overflow-y-auto px-2.5 py-2" data-lenis-prevent>
-          <div className="text-xs font-medium text-muted-foreground/60 mb-2">
+          <div className="text-xs font-medium text-muted-foreground mb-2">
             RECENT CHATS
           </div>
                 
@@ -670,28 +664,42 @@ function TradingAssistantRedesigned({
                       <div
                         key={chat.sessionId}
                         className={cn(
-                          "group relative flex items-start gap-2 p-2 rounded-lg hover:bg-muted cursor-pointer transition-colors",
+                          "group flex items-center gap-1 rounded-lg pr-1 transition-colors hover:bg-muted",
                           chat.sessionId === sessionId && "bg-muted"
                         )}
-                        onClick={() => loadChatSession(chat.sessionId)}
                       >
-                        <MessageSquare className="w-3.5 h-3.5 text-muted-foreground shrink-0 mt-0.5" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-medium truncate">{chat.title}</p>
-                          <p className="text-xs text-muted-foreground/60">
-                            {new Date(chat.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                          </p>
-                        </div>
-                        
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Delete chat: ${chat.title}`}
-                          className="h-7 w-7 pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
-                          onClick={(e) => deleteChatSession(chat.sessionId, e)}
+                        <button
+                          type="button"
+                          aria-current={chat.sessionId === sessionId || undefined}
+                          onClick={() => loadChatSession(chat.sessionId)}
+                          className="min-w-0 flex-1 rounded-lg p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          <Trash2 className="w-3.5 h-3.5 text-destructive" />
-                        </Button>
+                          <span className="block truncate text-sm font-medium" title={chat.title}>{chat.title}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {new Date(chat.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                          </span>
+                        </button>
+                        {confirmingId === chat.sessionId ? (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            autoFocus
+                            onBlur={() => setConfirmingId(null)}
+                            onClick={() => deleteChatSession(chat.sessionId)}
+                          >
+                            Delete
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Delete chat: ${chat.title}`}
+                            className="text-muted-foreground transition-opacity pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                            onClick={() => setConfirmingId(chat.sessionId)}
+                          >
+                            <Trash2 />
+                          </Button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -705,25 +713,12 @@ function TradingAssistantRedesigned({
 
               {/* User Section */}
         <div className="p-2.5 border-t border-dashed border-border mt-auto">
-          {session?.user ? (
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center">
-                <User className="w-3.5 h-3.5 text-primary" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-xs font-medium truncate">{session.user.name || session.user.email}</div>
-              </div>
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center">
+              <User className="w-3.5 h-3.5 text-primary" />
             </div>
-          ) : (
-            <Button 
-              variant="outline"
-              size="sm" 
-              className="w-full text-sm bg-muted/50 hover:bg-muted"
-              onClick={() => window.location.href = '/auth/login'}
-            >
-              Login
-            </Button>
-          )}
+            <div className="min-w-0 flex-1 truncate text-xs font-medium">{session?.user.name || session?.user.email}</div>
+          </div>
         </div>
             </div>
           </motion.div>
@@ -740,19 +735,21 @@ function TradingAssistantRedesigned({
             className="hidden lg:flex w-16 bg-card border-r border-dashed border-border flex-col items-center z-30"
           >
             {/* Logo area - matches expanded state height */}
-            <div 
-              className="h-14 flex items-center justify-center border-b border-dashed border-border w-full cursor-pointer hover:bg-primary/5 transition-colors"
-              onClick={() => router.push('/')}
+            <Link
+              href="/"
+              aria-label="BlokkLens home"
+              className="flex h-14 w-full items-center justify-center border-b border-dashed border-border outline-none transition-colors hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <Logo size="sm" className="w-6 h-6 text-primary" />
-            </div>
+              <Logo size="sm" className="size-6" />
+            </Link>
 
             {/* New Chat Icon - matches expanded padding */}
             <div className="py-2.5 border-b border-dashed border-border w-full flex justify-center">
               <button
                 onClick={startNewChat}
                 className="w-9 h-9 rounded-lg hover:bg-primary/10 text-primary flex items-center justify-center transition-colors"
-                title="New Chat"
+                title="New chat"
+                aria-label="New chat"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -763,19 +760,7 @@ function TradingAssistantRedesigned({
 
             {/* User Icon at Bottom - matches expanded padding */}
             <div className="p-2.5 border-t border-dashed border-border w-full flex justify-center">
-              {session?.user ? (
-                <div className="w-7 h-7 rounded-full flex items-center justify-center">
-                  <User className="w-3.5 h-3.5 text-primary" />
-                </div>
-              ) : (
-                <button
-                  onClick={() => window.location.href = '/auth/login'}
-                  className="w-7 h-7 rounded-full hover:bg-primary/10 flex items-center justify-center transition-colors"
-                  title="Login"
-                >
-                  <User className="w-3.5 h-3.5 text-primary" />
-                </button>
-              )}
+              <User className="w-3.5 h-3.5 text-primary" />
             </div>
           </motion.div>
         )}
@@ -838,22 +823,12 @@ function TradingAssistantRedesigned({
           {isEmbedded ? (
             <Button variant="ghost" size="sm" onClick={startNewChat} disabled={showWelcome}>
               <Plus />
-              New chat
+              New Chat
             </Button>
           ) : (
           <div className="flex items-center gap-2">
             <ThemeToggle />
             
-            {/* Login button - visible on mobile/desktop appropriately */}
-            {!session?.user && (
-              <Button
-                size="sm"
-                className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-4 h-8 font-medium shadow-lg shadow-primary/20"
-                onClick={() => window.location.href = '/auth/login'}
-              >
-                Login
-              </Button>
-            )}
             <Button
               variant="ghost"
               size="icon"
@@ -977,7 +952,11 @@ function TradingAssistantRedesigned({
                             {message.error && (
                               <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2.5">
                                 <p className="text-sm text-muted-foreground">{message.error}</p>
-                                {index === messages.length - 1 && (
+                                {message.signedOut ? (
+                                  <Button asChild size="sm">
+                                    <Link href={loginHref(`/trading-assistant?q=${encodeURIComponent(messages[index - 1]?.content ?? '')}`)}>Sign in</Link>
+                                  </Button>
+                                ) : index === messages.length - 1 && (
                                   <Button variant="outline" size="sm" onClick={() => retry(index)}>
                                     <RotateCcw />
                                     Try again

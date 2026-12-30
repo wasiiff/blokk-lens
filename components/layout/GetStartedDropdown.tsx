@@ -4,9 +4,9 @@ import { useState, useRef, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { signIn, useSession, signOut } from "next-auth/react"
 import { useAccount, useDisconnect } from "wagmi"
-import { useConnectModal } from '@rainbow-me/rainbowkit'
 import { ChevronDown, Mail, Wallet, LogOut, User, Chrome, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useWalletSignIn } from "@/lib/hooks/useWalletSignIn"
 
 interface GetStartedDropdownProps {
   isScrolled: boolean
@@ -14,78 +14,28 @@ interface GetStartedDropdownProps {
 
 export default function GetStartedDropdown({ isScrolled }: GetStartedDropdownProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const [isAuthenticating, setIsAuthenticating] = useState(false)
   const [mounted, setMounted] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const { data: session } = useSession()
-  const { address, isConnected } = useAccount()
+  const { isConnected } = useAccount()
   const { disconnect } = useDisconnect()
-  const { openConnectModal } = useConnectModal()
   const router = useRouter()
+  const { address, signing: isAuthenticating, start: startWalletSignIn } = useWalletSignIn({
+    onSignedIn: () => router.refresh(),
+    onError: (message) => alert(message),
+  })
 
   // Determine login method
-  const isWalletLogin = session?.user?.email?.includes('@wallet.blokklens')
-  const isGoogleLogin = session?.user?.email && !isWalletLogin && session?.user?.email?.includes('@')
+  const isWalletLogin = session?.user?.provider === 'wallet'
+  const isGoogleLogin = session?.user?.provider === 'google'
 
   useEffect(() => {
     setMounted(true)
   }, [])
 
-  // Handle wallet authentication when connected
-  useEffect(() => {
-    if (isConnected && address && !session && !isAuthenticating) {
-      handleWalletAuth(address)
-    }
-  }, [isConnected, address, session])
-
-  const handleWalletAuth = async (walletAddress: string) => {
-    if (isAuthenticating) return
-    
-    setIsAuthenticating(true)
-    try {
-      const normalizedAddress = walletAddress.toLowerCase()
-      
-      // Register/login user with wallet
-      const res = await fetch('/api/auth/wallet', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ walletAddress: normalizedAddress }),
-      })
-
-      if (!res.ok) {
-        const errorData = await res.json()
-        throw new Error(errorData.error || 'Failed to authenticate wallet')
-      }
-
-      // Sign in with NextAuth using the wallet provider
-      const result = await signIn('wallet', {
-        redirect: false,
-        walletAddress: normalizedAddress,
-      })
-
-      if (result?.ok) {
-        setIsOpen(false)
-        router.refresh()
-      } else {
-        console.error('Sign in failed:', result?.error)
-        throw new Error(result?.error || 'Failed to sign in')
-      }
-    } catch (error) {
-      console.error('Wallet authentication error:', error)
-      alert('Failed to authenticate with wallet. Please try again.')
-      if (isConnected) {
-        disconnect()
-      }
-    } finally {
-      setIsAuthenticating(false)
-    }
-  }
-
   const handleWalletConnect = () => {
     setIsOpen(false)
-    if (openConnectModal) {
-      openConnectModal()
-    }
+    startWalletSignIn()
   }
 
   useEffect(() => {

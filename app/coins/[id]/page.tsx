@@ -28,7 +28,7 @@ export default async function CoinDetailPage({ params }: { params: Promise<{ id:
                       </div>
                     }
                   >
-                    <CoinDetailClient coinId={id} />
+                    <CoinDetailClient coinId={decodeURIComponent(id)} />
                   </Suspense>
                 </main>
 

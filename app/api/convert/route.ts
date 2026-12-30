@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { coinIdSchema } from "@/lib/validators/coin"
 
 const BASE_URL = process.env.COINGECKO_BASE_URL || "https://api.coingecko.com/api/v3"
 
@@ -67,6 +68,10 @@ export async function GET(request: NextRequest) {
         { error: "Missing from or to parameter" },
         { status: 400 }
       )
+    }
+
+    if (!coinIdSchema.safeParse(fromId).success || !coinIdSchema.safeParse(toId).success) {
+      return NextResponse.json({ error: "Invalid coin id" }, { status: 400 })
     }
 
     // Same coin conversion
@@ -214,10 +219,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error("[Convert API] Unexpected error:", error)
     return NextResponse.json(
-      { 
-        error: "Failed to fetch conversion rate",
-        details: error instanceof Error ? error.message : String(error)
-      },
+      { error: "Failed to fetch conversion rate" },
       { status: 500 }
     )
   }

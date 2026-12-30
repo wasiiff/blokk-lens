@@ -31,6 +31,7 @@ interface PortfolioData {
     tokenAddress?: string | null
   }>
   timestamp: string
+  failedChains: string[]
 }
 
 export default function PortfolioClient() {
@@ -85,7 +86,7 @@ export default function PortfolioClient() {
     )
   }
 
-  if (!portfolio || portfolio.balances.length === 0) {
+  if (!portfolio || (portfolio.balances.length === 0 && portfolio.failedChains.length === 0)) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6">
         <div className="relative">
@@ -138,6 +139,12 @@ export default function PortfolioClient() {
           isRefreshing={isRefetching}
         />
       </motion.div>
+
+      {portfolio.failedChains.length > 0 && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {portfolio.failedChains.join(', ')} didn&apos;t answer, so the total is incomplete.
+        </p>
+      )}
 
       {/* Stats Section with Chart */}
       <motion.div variants={itemVariants} className="space-y-6">

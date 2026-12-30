@@ -5,7 +5,7 @@ import { fetchMarketCoins, searchMarketCoins, fetchFavorites, addFavorite, remov
 import { useSession } from "next-auth/react"
 import CoinCard from "./CoinCard"
 import { CoinCardSkeleton } from "@/components/ui/skeleton"
-import { useState, useEffect, useMemo, useCallback } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Loader2, ChevronDown } from "lucide-react"
 
@@ -66,31 +66,14 @@ export default function MarketOverview({ searchQuery = "" }: MarketOverviewProps
   }, [searchQuery, isSearching])
 
   // Fetch search results
-  const { data: searchResults, isLoading: searchLoading } = useQuery({
+  const { data: searchResults, isLoading: searchLoading, isError: searchFailed } = useQuery({
     queryKey: ["search-coins", searchQuery],
     queryFn: () => searchMarketCoins(searchQuery),
     enabled: isSearching,
   })
 
-  // Fetch detailed market data for search results
-  const searchCoinIds = useMemo(() => {
-    return searchResults?.coins?.map(coin => coin.id) || []
-  }, [searchResults])
-
-  const { data: searchCoinsData, isLoading: searchCoinsDataLoading } = useQuery({
-    queryKey: ["search-coins-data", searchCoinIds],
-    queryFn: async () => {
-      if (searchCoinIds.length === 0) return []
-      
-      // Fetch market data for all search result coins
-      const allCoins = await fetchMarketCoins(1, 250)
-      return allCoins.filter(coin => searchCoinIds.includes(coin.id))
-    },
-    enabled: isSearching && searchCoinIds.length > 0,
-  })
-
-  const coins = isSearching ? (searchCoinsData || []) : allCoins
-  const isLoading = isSearching ? (searchLoading || searchCoinsDataLoading) : (isLoadingPage && allCoins.length === 0)
+  const coins = isSearching ? (searchResults || []) : allCoins
+  const isLoading = isSearching ? searchLoading : (isLoadingPage && allCoins.length === 0)
   
   // Calculate if more coins can be loaded
   const canLoadMore = allCoins.length < totalAvailableCoins && !isSearching
@@ -160,7 +143,7 @@ export default function MarketOverview({ searchQuery = "" }: MarketOverviewProps
       {!coins || coins.length === 0 ? (
         <div className="text-center py-12">
           <p className="text-muted-foreground">
-            {isSearching ? `No coins found matching "${searchQuery}"` : "No coins available"}
+            {searchFailed ? "Search didn't load. Try again in a moment." : isSearching ? `No coins found matching "${searchQuery}"` : "No coins available"}
           </p>
         </div>
       ) : (

@@ -9,7 +9,7 @@ export const runtime = 'nodejs';
 export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user) {
+    if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -31,7 +31,7 @@ export async function GET(req: Request) {
     const chats = await ChatHistory.find({ userId: session.user.id })
       .sort({ updatedAt: -1 })
       .limit(50)
-      .select('sessionId title messages createdAt updatedAt');
+      .select('sessionId title createdAt updatedAt');
 
     return NextResponse.json(chats);
   } catch (error) {
@@ -46,7 +46,7 @@ export async function GET(req: Request) {
 export async function DELETE(req: Request) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user) {
+    if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

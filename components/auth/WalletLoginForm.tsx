@@ -3,10 +3,11 @@
 import React from "react"
 import { Logo } from "@/components/ui/logo"
 import WalletConnectButton from "./WalletConnectButton"
+import { loginHref } from "@/lib/utils"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 
-export default function WalletLoginForm() {
+export default function WalletLoginForm({ callbackUrl }: { callbackUrl: string }) {
   return (
     <div className="w-full max-w-md">
       {/* Card */}
@@ -15,7 +16,7 @@ export default function WalletLoginForm() {
         <div className="relative">
           {/* Back Button */}
           <Link 
-            href="/auth/login"
+            href={loginHref(callbackUrl)}
             className="inline-flex items-center gap-2 text-sm card-text-muted hover:text-primary transition-colors mb-6"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -35,12 +36,12 @@ export default function WalletLoginForm() {
 
           {/* Wallet Connect */}
           <div className="space-y-4">
-            <WalletConnectButton />
+            <WalletConnectButton callbackUrl={callbackUrl} />
 
             {/* Info */}
             <div className="p-4 rounded-xl bg-primary/5 border border-primary/10">
               <p className="text-xs card-text-muted text-center">
-                Your wallet will be used to sign in. No transaction required.
+                Your wallet will be asked to sign a message. It&apos;s free and no transaction is made.
               </p>
             </div>
 
