@@ -21,6 +21,7 @@ interface CacheEntry {
 // Cache for fallback data
 const fallbackCache = new Map<string, CacheEntry>();
 const FALLBACK_CACHE_DURATION = 300000; // 5 minutes
+const MARKET_LIST_MAX_AGE = 900000; // 15 minutes
 
 export type DataSource = "coingecko" | "binance" | "cache";
 
@@ -261,6 +262,13 @@ export async function getMarketCoins(options: {
     return results;
   } catch (error) {
     console.log("[CryptoService] CoinGecko market fetch failed:", (error as Error).message);
+
+    // Binance knows far fewer coins, so a recent full list beats swapping it for a short one.
+    if (cached?.source === "coingecko" && now - cached.timestamp < MARKET_LIST_MAX_AGE) {
+      return cached.data as MarketCoinResult[];
+    }
+    // The Binance list is a single page. Serving it as page 2 would repeat page 1.
+    if ((options.page || 1) > 1) throw error;
   }
 
   // Try Binance fallback for supported coins

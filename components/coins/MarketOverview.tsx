@@ -1,15 +1,15 @@
 "use client"
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { fetchMarketCoins, searchMarketCoins, fetchFavorites, addFavorite, removeFavorite, fetchGlobalMarketData } from "@/services/queries"
+import { searchMarketCoins, fetchFavorites, addFavorite, removeFavorite, fetchGlobalMarketData } from "@/services/queries"
 import { useSession } from "next-auth/react"
+import { useMarketCoins, COINS_PER_LOAD } from "@/lib/hooks/useMarketCoins"
 import CoinCard from "./CoinCard"
 import { CoinCardSkeleton } from "@/components/ui/skeleton"
 import { useState, useEffect, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Loader2, ChevronDown } from "lucide-react"
 
-const COINS_PER_LOAD = 100 // Load 100 coins at a time
 const MAX_COINS_ACCESSIBLE = 10000 // CoinGecko API limitation
 
 interface MarketOverviewProps {
@@ -20,8 +20,6 @@ export default function MarketOverview({ searchQuery = "" }: MarketOverviewProps
   const { data: session } = useSession()
   const queryClient = useQueryClient()
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set())
-  const [loadedPages, setLoadedPages] = useState(1) // Track how many pages loaded
-  const [allCoins, setAllCoins] = useState<any[]>([]) // Store all loaded coins
 
   const isSearching = searchQuery.trim().length > 0
 
@@ -37,33 +35,17 @@ export default function MarketOverview({ searchQuery = "" }: MarketOverviewProps
     MAX_COINS_ACCESSIBLE
   )
 
-  // Fetch market coins for current page
-  const { data: currentPageCoins, isLoading: isLoadingPage, isFetching } = useQuery({
-    queryKey: ["market-coins-page", loadedPages],
-    queryFn: () => fetchMarketCoins(loadedPages, COINS_PER_LOAD),
-    enabled: !isSearching && loadedPages > 0,
-    staleTime: 5 * 60 * 1000, // 5 minutes
-  })
-
-  // Add newly loaded coins to the collection
-  useEffect(() => {
-    if (currentPageCoins && Array.isArray(currentPageCoins) && currentPageCoins.length > 0) {
-      setAllCoins(prev => {
-        // Avoid duplicates by checking IDs
-        const existingIds = new Set(prev.map(coin => coin.id))
-        const newCoins = currentPageCoins.filter(coin => !existingIds.has(coin.id))
-        return [...prev, ...newCoins]
-      })
-    }
-  }, [currentPageCoins])
-
-  // Reset when search query changes
-  useEffect(() => {
-    if (!isSearching) {
-      setLoadedPages(1)
-      setAllCoins([])
-    }
-  }, [searchQuery, isSearching])
+  const {
+    data: allCoins = [],
+    isLoading: isLoadingMarket,
+    isError: marketFailed,
+    isFetchNextPageError,
+    isFetchingNextPage,
+    isFetching,
+    hasNextPage,
+    fetchNextPage,
+    refetch,
+  } = useMarketCoins()
 
   // Fetch search results
   const { data: searchResults, isLoading: searchLoading, isError: searchFailed } = useQuery({
@@ -73,10 +55,10 @@ export default function MarketOverview({ searchQuery = "" }: MarketOverviewProps
   })
 
   const coins = isSearching ? (searchResults || []) : allCoins
-  const isLoading = isSearching ? searchLoading : (isLoadingPage && allCoins.length === 0)
+  const isLoading = isSearching ? searchLoading : isLoadingMarket
   
   // Calculate if more coins can be loaded
-  const canLoadMore = allCoins.length < totalAvailableCoins && !isSearching
+  const canLoadMore = hasNextPage && allCoins.length < totalAvailableCoins
   const totalCoinsLoaded = allCoins.length
 
   const { data: favorites } = useQuery({
@@ -121,12 +103,6 @@ export default function MarketOverview({ searchQuery = "" }: MarketOverviewProps
     }
   }, [favoriteIds, addMutation, removeMutation])
 
-  const handleLoadMore = useCallback(() => {
-    if (canLoadMore && !isFetching) {
-      setLoadedPages(prev => prev + 1)
-    }
-  }, [canLoadMore, isFetching])
-
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
@@ -143,8 +119,13 @@ export default function MarketOverview({ searchQuery = "" }: MarketOverviewProps
       {!coins || coins.length === 0 ? (
         <div className="text-center py-12">
           <p className="text-muted-foreground">
-            {searchFailed ? "Search didn't load. Try again in a moment." : isSearching ? `No coins found matching "${searchQuery}"` : "No coins available"}
+            {searchFailed ? "Search didn't load. Try again in a moment." : isSearching ? `No coins found matching "${searchQuery}"` : marketFailed ? "The coin list didn't load." : "No coins available"}
           </p>
+          {!isSearching && (
+            <Button variant="outline" className="mt-4" onClick={() => refetch()} disabled={isFetching}>
+              {isFetching ? "Loading..." : "Try again"}
+            </Button>
+          )}
         </div>
       ) : (
         <>
@@ -165,9 +146,9 @@ export default function MarketOverview({ searchQuery = "" }: MarketOverviewProps
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-            {coins.map((coin, index) => (
+            {coins.map((coin) => (
               <CoinCard
-                key={`${coin.id}-${index}`}
+                key={coin.id}
                 coin={coin}
                 isFavorite={favoriteIds.has(coin.id)}
                 onToggleFavorite={session ? handleToggleFavorite : undefined}
@@ -177,15 +158,18 @@ export default function MarketOverview({ searchQuery = "" }: MarketOverviewProps
 
           {/* Load More Button - Only show when not searching */}
           {!isSearching && (
-            <div className="flex justify-center items-center py-8">
+            <div className="flex flex-col justify-center items-center gap-3 py-8">
+              {isFetchNextPageError && (
+                <p role="alert" className="text-sm text-muted-foreground">More coins didn&apos;t load. Try again in a moment.</p>
+              )}
               {canLoadMore ? (
                 <Button
-                  onClick={handleLoadMore}
+                  onClick={() => fetchNextPage()}
                   disabled={isFetching}
                   size="lg"
                   className="h-12 px-8 rounded-xl bg-gradient-to-br from-primary via-primary to-primary/80 text-primary-foreground font-bold border-0 transition-all duration-200 hover:scale-105 shadow-lg hover:shadow-xl"
                 >
-                  {isFetching ? (
+                  {isFetchingNextPage ? (
                     <>
                       <Loader2 className="w-5 h-5 mr-2 animate-spin" />
                       Loading...
