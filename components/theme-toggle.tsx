@@ -3,8 +3,10 @@
 import { useCallback, useRef, useState } from "react"
 import { Check, Monitor, Moon, Sun } from "lucide-react"
 import { useTheme } from "@/components/theme-provider"
+import MenuPanel, { menuBlock, menuBlockSolid } from "@/components/ui/menu-panel"
 import { useDismiss } from "@/lib/hooks/useDismiss"
 import { useMounted } from "@/lib/hooks/useMounted"
+import { cn } from "@/lib/utils"
 
 const THEMES = [
   { value: "light", label: "Light", icon: Sun },
@@ -35,7 +37,7 @@ export function ThemeToggle() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-40 rounded-md border border-border bg-popover p-2 shadow-lg">
+        <MenuPanel className="grid w-40 gap-0.5">
           {THEMES.map(({ value, label, icon: ItemIcon }) => (
             <button
               key={value}
@@ -45,14 +47,14 @@ export function ThemeToggle() {
                 setTheme(value)
                 setOpen(false)
               }}
-              className="flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+              className={cn(menuBlock, "flex h-10 items-center gap-3 px-3 text-sm", theme === value && menuBlockSolid)}
             >
               <ItemIcon className="size-4" />
               {label}
               {theme === value && <Check className="ml-auto size-4" />}
             </button>
           ))}
-        </div>
+        </MenuPanel>
       )}
     </div>
   )

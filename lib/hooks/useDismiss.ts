@@ -10,7 +10,7 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, cl
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return
       close()
-      ref.current?.querySelector<HTMLElement>("[aria-expanded]")?.focus()
+      ref.current?.querySelector<HTMLElement>("[aria-expanded=true]")?.focus()
     }
     document.addEventListener("pointerdown", onPointer)
     document.addEventListener("keydown", onKey)

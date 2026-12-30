@@ -5,15 +5,16 @@ import { usePathname, useRouter } from "next/navigation"
 import { useCallback, useRef, useState } from "react"
 import { signIn, signOut, useSession } from "next-auth/react"
 import { useAccount, useDisconnect } from "wagmi"
-import { ChevronDown, LogOut, Mail, Wallet } from "lucide-react"
+import { ArrowRight, ChevronDown, LogOut, Mail, Wallet } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import GoogleIcon from "@/components/ui/google-icon"
+import MenuPanel, { menuBlock, menuBlockSolid } from "@/components/ui/menu-panel"
 import { useDismiss } from "@/lib/hooks/useDismiss"
 import { useWalletSignIn } from "@/lib/hooks/useWalletSignIn"
 import { cn, loginHref } from "@/lib/utils"
 
-const itemClass =
-  "flex h-12 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60 [&_svg]:size-5"
+const tileClass = cn(menuBlock, "flex flex-col justify-between p-3 text-left font-display font-extrabold leading-none tracking-tight [&_svg]:size-5")
+const rowClass = cn(menuBlock, "flex h-11 w-full items-center gap-3 px-3 text-sm [&_svg]:size-4")
 
 export default function GetStartedDropdown() {
   const [open, setOpen] = useState(false)
@@ -38,7 +39,7 @@ export default function GetStartedDropdown() {
     },
   })
 
-  if (status === "loading") return <div className="h-10 w-24 rounded-md bg-muted motion-safe:animate-pulse" />
+  if (status === "loading") return <div className="h-10 w-22 rounded-md bg-muted motion-safe:animate-pulse" />
 
   const isWallet = session?.user?.provider === "wallet"
 
@@ -49,8 +50,10 @@ export default function GetStartedDropdown() {
     router.push("/")
   }
 
+  const name = session?.user?.name || "Account"
+
   return (
-    <div className="relative" ref={ref}>
+    <div className="sm:relative" ref={ref}>
       <Button
         variant={session ? "outline" : "default"}
         onClick={() => {
@@ -58,51 +61,70 @@ export default function GetStartedDropdown() {
           setOpen(!open)
         }}
         aria-expanded={open}
-        className={cn("h-10 max-w-24 px-3 sm:max-w-40 sm:px-4", !session && "bg-foreground text-background hover:bg-foreground/85")}
+        aria-label={session ? `Account: ${name}` : undefined}
+        className={cn("h-10", session ? "has-[>svg]:pr-2 has-[>svg]:pl-1.5" : "bg-foreground px-3 text-background hover:bg-foreground/85")}
       >
-        <span className="truncate">{session ? session.user?.name || "Account" : signing ? "Check your wallet…" : "Sign in"}</span>
+        {session ? (
+          <>
+            <span className="grid size-7 place-items-center rounded-[3px] bg-foreground font-display text-sm font-extrabold text-background">
+              {isWallet ? <Wallet /> : name[0].toUpperCase()}
+            </span>
+            <span className="hidden max-w-28 truncate sm:block lg:hidden xl:block">{name}</span>
+          </>
+        ) : (
+          <span>{signing ? "Check wallet…" : "Sign in"}</span>
+        )}
         <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
       </Button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-md border border-border bg-popover p-2 shadow-lg">
+        // On phones the panel lines up with the page gutters, not with the button.
+        <MenuPanel className="max-sm:inset-x-6 max-sm:origin-top sm:w-80">
           {session ? (
             <>
-              <div className="border-b border-border px-3 pt-2 pb-3">
-                <p className="truncate font-semibold">{session.user?.name}</p>
-                <p className="truncate text-sm text-muted-foreground">
+              <div className="px-3 pt-2.5 pb-4">
+                <p className="font-display text-lg font-extrabold leading-tight tracking-tight wrap-anywhere">{name}</p>
+                <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">
                   {isWallet && address ? `${address.slice(0, 6)}…${address.slice(-4)}` : session.user?.email}
                 </p>
               </div>
-              <button type="button" onClick={handleSignOut} className={cn(itemClass, "mt-2")}>
+              <button type="button" onClick={handleSignOut} className={rowClass}>
                 <LogOut /> {isWallet ? "Sign out and disconnect" : "Sign out"}
               </button>
             </>
           ) : (
             <>
-              <button type="button" onClick={() => { setError(null); start() }} disabled={signing} className={itemClass}>
-                <Wallet /> {signing ? "Check your wallet…" : "Continue with a wallet"}
-              </button>
-              <button type="button" onClick={() => signIn("google", { callbackUrl: pathname })} className={itemClass}>
-                <GoogleIcon /> Continue with Google
-              </button>
-              <Link href={loginHref(pathname)} onClick={close} className={itemClass}>
-                <Mail /> Sign in with email
-              </Link>
-              {error && <p role="alert" className="px-3 py-2 text-sm text-destructive">{error}</p>}
-              <p className="mt-2 border-t border-border px-3 pt-3 pb-2 text-sm text-muted-foreground">
-                New here?{" "}
-                <Link
-                  href={`/auth/register?callbackUrl=${encodeURIComponent(pathname)}`}
-                  onClick={close}
-                  className="font-medium text-foreground underline underline-offset-4"
+              <div className="px-3 pt-2.5 pb-4">
+                <p className="font-display text-lg font-extrabold leading-tight tracking-tight">Sign in with</p>
+                <p className="mt-1 text-sm text-muted-foreground">For your watchlist and the AI assistant.</p>
+              </div>
+              <div className="grid grid-cols-[1.4fr_1fr] grid-rows-[5rem_5rem] gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => { setError(null); start() }}
+                  disabled={signing}
+                  className={cn(tileClass, menuBlockSolid, "row-span-2 text-2xl")}
                 >
-                  Create an account
+                  <Wallet /> {signing ? "Check your wallet…" : "Wallet"}
+                </button>
+                <button type="button" onClick={() => signIn("google", { callbackUrl: pathname })} className={tileClass}>
+                  <GoogleIcon /> Google
+                </button>
+                <Link href={loginHref(pathname)} onClick={close} className={tileClass}>
+                  <Mail /> Email
                 </Link>
-              </p>
+              </div>
+              {error && <p role="alert" className="px-3 py-3 text-sm text-destructive">{error}</p>}
+              <Link
+                href={`/auth/register?callbackUrl=${encodeURIComponent(pathname)}`}
+                onClick={close}
+                className={cn(rowClass, "mt-0.5 justify-between")}
+              >
+                Create an account <ArrowRight />
+              </Link>
             </>
           )}
-        </div>
+        </MenuPanel>
       )}
     </div>
   )
