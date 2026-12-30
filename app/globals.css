@@ -359,6 +359,27 @@ html.lenis body {
   animation: glow 2s ease-in-out infinite alternate;
 }
 
+/* Loading blocks, filling in one after another */
+.block-pulse {
+  animation: block-pulse 1.4s ease-in-out infinite both;
+}
+
+@keyframes block-pulse {
+  0%, 100% {
+    opacity: 0.2;
+  }
+  40% {
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block-pulse {
+    animation: none;
+    opacity: 0.4;
+  }
+}
+
 @keyframes shimmer {
   100% {
     transform: translateX(100%);

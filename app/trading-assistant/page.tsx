@@ -3,6 +3,7 @@ import { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import TradingAssistantRedesigned from '@/components/trading-assistant/TradingAssistantRedesigned';
+import BlockLoader from '@/components/ui/block-loader';
 import { authOptions } from '@/lib/auth';
 import { loginHref } from '@/lib/utils';
 
@@ -22,7 +23,7 @@ export default async function TradingAssistantPage({ searchParams }: PageProps<'
   }
 
   return (
-    <Suspense fallback={<div className="h-screen w-screen flex items-center justify-center bg-background">Loading...</div>}>
+    <Suspense fallback={<BlockLoader className="min-h-screen" />}>
       <TradingAssistantRedesigned />
     </Suspense>
   );

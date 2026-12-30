@@ -77,7 +77,7 @@ function TrendingItemSkeleton() {
 }
 
 function CoinDetailSkeleton() {
-  const card = "rounded-2xl border border-border/60 bg-card p-4 sm:p-6"
+  const card = "border border-border bg-card p-5 sm:p-6"
   const rows = (count: number) =>
     Array.from({ length: count }, (_, i) => (
       <div key={i} className="flex justify-between">
@@ -95,8 +95,8 @@ function CoinDetailSkeleton() {
           <Skeleton className="h-8 w-40" />
           <Skeleton className="h-4 w-24" />
         </div>
-        <Skeleton className="h-10 w-10 rounded-full sm:w-24" />
-        <Skeleton className="h-10 w-10 rounded-full sm:w-24" />
+        <Skeleton className="h-10 w-10 sm:w-24" />
+        <Skeleton className="h-10 w-10 sm:w-24" />
       </div>
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5">
         <div className="space-y-4 lg:space-y-5">

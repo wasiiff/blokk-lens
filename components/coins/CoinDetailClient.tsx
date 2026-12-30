@@ -25,7 +25,7 @@ const DraggableTradingAssistant = dynamic(
 
 const PriceChart = lazy(() => import("@/components/trading-assistant/PriceChart"))
 
-const CARD = "rounded-2xl border border-border/60 bg-card p-4 sm:p-6"
+const CARD = "border border-border bg-card p-5 sm:p-6"
 const LONG_DESCRIPTION = 420
 
 export default function CoinDetailClient({ coinId }: { coinId: string }) {
@@ -118,7 +118,7 @@ export default function CoinDetailClient({ coinId }: { coinId: string }) {
         <header className="mt-4 flex items-center gap-3 sm:gap-4">
           <CoinLogo coin={coin} />
           <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-semibold leading-tight tracking-tight text-balance wrap-break-word sm:text-3xl">{coin.name}</h1>
+            <h1 className="font-display text-2xl font-extrabold leading-tight tracking-[-0.02em] text-balance wrap-break-word sm:text-4xl">{coin.name}</h1>
             <p className="mt-0.5 text-sm text-muted-foreground">
               {symbol}
               {market.market_cap_rank ? <span className="tabular-nums"> · Rank #{market.market_cap_rank}</span> : null}
@@ -130,12 +130,12 @@ export default function CoinDetailClient({ coinId }: { coinId: string }) {
             disabled={favorite.isPending}
             aria-pressed={isFavorite}
             aria-label={isFavorite ? "Watching, on your watchlist" : "Watch, add to your watchlist"}
-            className="h-10 min-w-10 rounded-full"
+            className="h-10 min-w-10"
           >
             <Star className={cn("size-4", isFavorite && "fill-amber-500 text-amber-500")} />
             <span className="hidden sm:inline">{isFavorite ? "Watching" : "Watch"}</span>
           </Button>
-          <Button onClick={() => openChat()} aria-label={`Ask AI about ${coin.name}`} className="h-10 min-w-10 rounded-full sm:px-4">
+          <Button onClick={() => openChat()} aria-label={`Ask AI about ${coin.name}`} className="h-10 min-w-10 sm:px-4">
             <Sparkles className="size-4" />
             <span className="hidden sm:inline">Ask AI</span>
           </Button>
@@ -150,7 +150,7 @@ export default function CoinDetailClient({ coinId }: { coinId: string }) {
               <Suspense fallback={<div className="h-[480px] rounded-lg bg-muted/40 motion-safe:animate-pulse" />}>
                 <PriceChart key={coinId} coinId={coinId}>
                   <div className="min-w-0">
-                    <p className="text-4xl font-semibold leading-none tracking-tight tabular-nums wrap-break-word sm:text-5xl">
+                    <p className="font-display text-4xl font-extrabold leading-none tracking-[-0.03em] tabular-nums wrap-break-word sm:text-5xl">
                       {formatPrice(market.current_price?.usd)}
                     </p>
                     <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
@@ -322,7 +322,7 @@ function AskBar({ name, symbol, onAsk }: { name: string; symbol: string; onAsk: 
           onAsk(question.trim())
           setQuestion("")
         }}
-        className="mt-4 flex items-center gap-2 rounded-xl border bg-background p-1.5 pl-4 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/25"
+        className="mt-4 flex items-center gap-2 rounded-md border bg-background p-1.5 pl-4 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/25"
       >
         <input
           value={question}
@@ -341,7 +341,7 @@ function AskBar({ name, symbol, onAsk }: { name: string; symbol: string; onAsk: 
             key={prompt}
             type="button"
             onClick={() => onAsk(prompt)}
-            className="min-h-9 rounded-full border border-border/60 bg-muted/50 px-3.5 py-1.5 text-left text-sm text-foreground/85 outline-none transition-colors hover:border-border hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-h-9 rounded-md border border-border bg-muted/50 px-3.5 py-1.5 text-left text-sm text-foreground/85 outline-none transition-colors hover:border-border hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             {prompt}
           </button>
@@ -387,7 +387,7 @@ function About({ coin }: { coin: CoinDetails }) {
         <ul className="mt-4 flex flex-wrap gap-2">
           {links.map(({ label, url }) => (
             <li key={label}>
-              <Button variant="outline" asChild className="rounded-full">
+              <Button variant="outline" asChild>
                 <a href={url} target="_blank" rel="noopener noreferrer">
                   {label}
                   <ArrowUpRight aria-hidden className="text-muted-foreground" />
