@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCoinMarketChart } from '@/services/crypto-service';
+import { coinIdSchema } from '@/lib/validators/coin';
 
 // Cache for chart data
 const chartCache = new Map<string, { data: any; timestamp: number }>();
 const CACHE_DURATION = 300000; // 5 minutes (increased from 1 minute)
 const STALE_CACHE_DURATION = 900000; // 15 minutes
+const MAX_CACHED = 200;
 
 // Pending requests to prevent duplicate calls
 const pendingRequests = new Map<string, Promise<any>>();
@@ -16,8 +18,11 @@ export async function GET(req: NextRequest) {
     const daysParam = searchParams.get('days') || '30';
     const days = daysParam === 'max' ? 'max' : parseInt(daysParam, 10);
 
-    if (!coinId) {
+    if (!coinId || !coinIdSchema.safeParse(coinId).success) {
       return NextResponse.json({ error: 'Coin ID is required' }, { status: 400 });
+    }
+    if (days !== 'max' && !(days >= 1 && days <= 3650)) {
+      return NextResponse.json({ error: 'days must be "max" or between 1 and 3650' }, { status: 400 });
     }
 
     const cacheKey = `${coinId}-${days}`;
@@ -85,7 +90,9 @@ export async function GET(req: NextRequest) {
     }
 
     // Update cache
+    chartCache.delete(cacheKey);
     chartCache.set(cacheKey, { data, timestamp: now });
+    if (chartCache.size > MAX_CACHED) chartCache.delete(chartCache.keys().next().value!);
     pendingRequests.delete(cacheKey);
 
     console.log(`[Chart API] Fetched fresh data for ${cacheKey}`);

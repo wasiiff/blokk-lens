@@ -1,545 +1,402 @@
 "use client"
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { fetchCoinDetails, addFavorite, removeFavorite, fetchFavorites } from "@/services/queries"
-import { TrendingUp, TrendingDown, ArrowLeft, ExternalLink, Star, Bot } from "lucide-react"
+import { useState, lazy, Suspense, type ReactNode } from "react"
+import dynamic from "next/dynamic"
+import Image from "next/image"
 import Link from "next/link"
-import { Button } from "@/components/ui/button"
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
-import { CircuitDecoration } from "@/components/ui/decorative-svg"
-import { CoinDetailSkeleton } from "@/components/ui/skeleton"
-import { useSession } from "next-auth/react"
-import { useState, useEffect, useCallback, useMemo, memo, lazy, Suspense } from "react"
 import { useRouter } from "next/navigation"
+import { useSession } from "next-auth/react"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { ArrowDown, ArrowUp, ArrowUpRight, ChevronRight, Globe, Sparkles, Star } from "lucide-react"
 
 import BacktestRunner from "@/components/backtest/BacktestRunner"
-import dynamic from "next/dynamic"
+import { Button } from "@/components/ui/button"
+import { CoinDetailSkeleton } from "@/components/ui/skeleton"
+import { coinPrompts } from "@/lib/coin-prompts"
+import { formatCompact, formatPercent, formatPrice } from "@/lib/format"
+import { cn, loginHref } from "@/lib/utils"
+import { fetchCoinDetails, addFavorite, removeFavorite, fetchFavorites } from "@/services/queries"
+import type { CoinDetails } from "@/types/types"
 
-// Dynamic import for DraggableTradingAssistant to avoid SSR issues and circular dependencies
 const DraggableTradingAssistant = dynamic(
   () => import("@/components/coins/DraggableTradingAssistant"),
   { ssr: false }
 )
 
-// Lazy load heavy components
 const PriceChart = lazy(() => import("@/components/trading-assistant/PriceChart"))
 
-interface CoinDetailClientProps {
-  coinId: string
-}
+const CARD = "border border-border bg-card p-5 sm:p-6"
+const LONG_DESCRIPTION = 420
 
-const CoinDetailClient = memo(function CoinDetailClient({ coinId }: CoinDetailClientProps) {
+export default function CoinDetailClient({ coinId }: { coinId: string }) {
   const { data: session } = useSession()
   const router = useRouter()
-
   const queryClient = useQueryClient()
-  const [isFavorite, setIsFavorite] = useState(false)
   const [isChatOpen, setIsChatOpen] = useState(false)
+  const [chatRequest, setChatRequest] = useState<{ id: number; text?: string }>({ id: 0 })
 
-  const { data: coin, isLoading } = useQuery({
+  const { data: coin, isLoading, isFetching, refetch } = useQuery({
     queryKey: ["coin", coinId],
     queryFn: () => fetchCoinDetails(coinId),
-    staleTime: 30000, // 30 seconds - more frequent updates for live data
-    gcTime: 300000, // 5 minutes cache
-    refetchOnWindowFocus: true, // Refetch when user returns to tab
-    refetchInterval: 60000, // Auto-refetch every 60 seconds for live updates
+    staleTime: 30000,
+    gcTime: 300000,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60000,
   })
 
   const { data: favorites } = useQuery({
     queryKey: ["favorites"],
     queryFn: fetchFavorites,
     enabled: !!session,
-    staleTime: 60000, // 1 minute
-    gcTime: 300000, // 5 minutes cache
+    staleTime: 60000,
+    gcTime: 300000,
     refetchOnWindowFocus: false,
   })
 
-  useEffect(() => {
-    if (favorites && Array.isArray(favorites)) {
-      setIsFavorite(favorites.some((fav) => fav.id === coinId))
-    } else {
-      setIsFavorite(false)
-    }
-  }, [favorites, coinId])
-
-  const addMutation = useMutation({
-    mutationFn: addFavorite,
-    onMutate: async () => {
-      // Optimistic update
-      setIsFavorite(true)
+  const favorite = useMutation({
+    mutationFn: async (add: boolean) => {
+      await (add ? addFavorite(coinId) : removeFavorite(coinId))
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["favorites"] })
-    },
-    onError: () => {
-      // Rollback on error
-      setIsFavorite(false)
-    },
+    // Stays pending until the list is fresh, so the optimistic star never flickers back.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["favorites"] }),
   })
+  const saved = Array.isArray(favorites) && favorites.some((fav) => fav.id === coinId)
+  const isFavorite = favorite.isPending ? favorite.variables : saved
 
-  const removeMutation = useMutation({
-    mutationFn: removeFavorite,
-    onMutate: async () => {
-      // Optimistic update
-      setIsFavorite(false)
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["favorites"] })
-    },
-    onError: () => {
-      // Rollback on error
-      setIsFavorite(true)
-    },
-  })
-
-  const handleToggleFavorite = useCallback(() => {
+  // The assistant needs an account. A question asked while signed out waits in the full chat.
+  const openChat = (text?: string) => {
     if (!session) {
-      router.push("/auth/login")
+      router.push(loginHref(text ? `/trading-assistant?q=${encodeURIComponent(text)}` : `/coins/${coinId}`))
       return
     }
-
-    if (isFavorite) {
-      removeMutation.mutate(coinId)
-    } else {
-      addMutation.mutate(coinId)
-    }
-  }, [session, isFavorite, coinId, router, addMutation, removeMutation])
-
-  // Memoized values
-  const currentPrice = useMemo(() => 
-    coin?.market_data?.current_price?.usd ?? 0,
-    [coin]
-  )
-
-  const priceChange = useMemo(() => 
-    coin?.market_data?.price_change_percentage_24h ?? 0,
-    [coin]
-  )
-
-  const isPositive = useMemo(() => 
-    priceChange >= 0,
-    [priceChange]
-  )
-
-  const marketCap = useMemo(() => 
-    ((coin?.market_data?.market_cap?.usd ?? 0) / 1e9).toFixed(2),
-    [coin]
-  )
-
-  const circulatingSupply = useMemo(() => 
-    (coin?.market_data?.circulating_supply ?? 0).toLocaleString(undefined, {
-      maximumFractionDigits: 0,
-    }),
-    [coin]
-  )
-
-  const totalSupply = useMemo(() => 
-    coin?.market_data?.total_supply?.toLocaleString(undefined, {
-      maximumFractionDigits: 0,
-    }),
-    [coin]
-  )
-
-  const volume24h = useMemo(() => 
-    ((coin?.market_data?.total_volume?.usd ?? 0) / 1e9).toFixed(2),
-    [coin]
-  )
-
-  const volumeToMarketCapRatio = useMemo(() => {
-    const volume = coin?.market_data?.total_volume?.usd ?? 0
-    const marketCap = coin?.market_data?.market_cap?.usd ?? 1
-    return ((volume / marketCap) * 100).toFixed(2)
-  }, [coin])
-
-  const priceChange7d = useMemo(() => 
-    coin?.market_data?.price_change_percentage_7d ?? 0,
-    [coin]
-  )
-
-  const priceChange30d = useMemo(() => 
-    coin?.market_data?.price_change_percentage_30d ?? 0,
-    [coin]
-  )
-
-  const priceChange1y = useMemo(() => 
-    coin?.market_data?.price_change_percentage_1y ?? 0,
-    [coin]
-  )
-
-  const athChange = useMemo(() => 
-    coin?.market_data?.ath_change_percentage?.usd ?? 0,
-    [coin]
-  )
-
-  const marketCapChange24h = useMemo(() => 
-    coin?.market_data?.market_cap_change_percentage_24h ?? 0,
-    [coin]
-  )
-
-  const fullyDilutedValuation = useMemo(() => 
-    ((coin?.market_data?.fully_diluted_valuation?.usd ?? 0) / 1e9).toFixed(2),
-    [coin]
-  )
-
-  const high24h = useMemo(() => 
-    (coin?.market_data?.high_24h?.usd ?? 0).toLocaleString(),
-    [coin]
-  )
-
-  const low24h = useMemo(() => 
-    (coin?.market_data?.low_24h?.usd ?? 0).toLocaleString(),
-    [coin]
-  )
-
-  const ath = useMemo(() => 
-    (coin?.market_data?.ath?.usd ?? 0).toLocaleString(),
-    [coin]
-  )
-
-  const description = useMemo(() => {
-    if (!coin?.description?.en) return null
-    // Sanitize and truncate description for performance
-    const text = coin.description.en.replace(/<[^>]*>/g, '').split(". ").slice(0, 3).join(". ") + "."
-    return text
-  }, [coin])
-
-  if (isLoading) {
-    return <CoinDetailSkeleton />
+    setChatRequest((previous) => ({ id: previous.id + 1, text }))
+    setIsChatOpen(true)
   }
 
-  if (!coin) return null
+  if (isLoading) return <CoinDetailSkeleton />
+
+  if (!coin) {
+    return (
+      <div role="alert" className="flex min-h-[70vh] flex-col items-center justify-center gap-4 pt-28 text-center">
+        <div>
+          <h1 className="text-xl font-semibold">This coin didn&apos;t load</h1>
+          <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">
+            The price provider may be busy, or there is no coin called “{coinId}”.
+          </p>
+        </div>
+        <div className="flex gap-3">
+          <Button onClick={() => refetch()} disabled={isFetching}>{isFetching ? "Trying again…" : "Try again"}</Button>
+          <Button variant="outline" asChild><Link href="/">Back to markets</Link></Button>
+        </div>
+      </div>
+    )
+  }
+
+  const market = coin.market_data ?? {}
+  const symbol = coin.symbol.toUpperCase()
+  // The Binance fallback has no real all-time high, it sends the 24h high instead.
+  const hasFullData = coin.source !== "binance"
+  const updated = market.last_updated && new Date(market.last_updated)
 
   return (
     <>
-      {/* Enhanced Coin-specific AI Chat */}
-      {/* Floating Draggable AI Assistant with New Interface */}
-      {/* Floating Draggable AI Assistant with New Interface */}
-      <DraggableTradingAssistant 
-        coinId={coinId} 
-        coinSymbol={coin.symbol} 
-        coinName={coin.name}
-        currentPrice={currentPrice}
+      <DraggableTradingAssistant
+        coinId={coinId}
+        coinSymbol={coin.symbol}
         isOpen={isChatOpen}
+        request={chatRequest}
         onClose={() => setIsChatOpen(false)}
       />
-      
-      <div className="relative w-full py-4 sm:py-6 md:py-8">
-        <div className="absolute -right-20 top-0 pointer-events-none opacity-10 hidden lg:block">
-          <CircuitDecoration className="w-96 h-96" />
-        </div>
 
-      <Link href="/">
-        <Button variant="ghost" className="mb-4 sm:mb-6 flex items-center gap-2">
-          <ArrowLeft className="w-4 h-4" />
-          Back to Markets
-        </Button>
-      </Link>
+      <div className="w-full pb-12 pt-24 sm:pt-28">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <Link href="/" className="-my-2 rounded-md py-2 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">Markets</Link>
+          <ChevronRight aria-hidden className="size-3.5" />
+          <span aria-current="page" className="truncate text-foreground">{coin.name}</span>
+        </nav>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-        <div className="lg:col-span-2 space-y-4 sm:space-y-6">
-          <Card className="glass-card-light border border-border">
-            <CardHeader className="p-4 sm:p-6">
-              <div className="flex flex-col sm:flex-row items-start gap-4">
-                <img
-                  src={coin.image?.large}
-                  alt={coin.name}
-                  className="w-12 h-12 sm:w-16 sm:h-16 rounded-full"
-                  loading="lazy"
-                />
-                <div className="flex-1 min-w-0">
-                  <CardTitle className="text-2xl sm:text-3xl card-text mb-1 wrap-break-word">
-                    {coin.name}
-                  </CardTitle>
-                  <p className="card-text-muted uppercase text-sm">
-                    {coin.symbol}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {coin.market_data?.market_cap_rank && (
-                    <div className="px-2 sm:px-3 py-1 rounded-full bg-blue-500/20 text-blue-400 text-xs sm:text-sm font-medium whitespace-nowrap">
-                      Rank #{coin.market_data.market_cap_rank}
-                    </div>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleToggleFavorite}
-                    disabled={addMutation.isPending || removeMutation.isPending}
-                    className="h-8 w-8 sm:h-10 sm:w-10 p-0 rounded-full hover:bg-muted transition-all"
-                    title={isFavorite ? "Remove from favorites" : "Add to favorites"}
-                  >
-                    <Star
-                      className={`w-4 h-4 sm:w-5 sm:h-5 transition-all duration-300 ${
-                        isFavorite 
-                          ? "fill-yellow-500 text-yellow-500" 
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    />
-                  </Button>
-                  
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setIsChatOpen(true)}
-                    className="h-8 sm:h-10 gap-2 rounded-full border-primary/20 hover:bg-primary/10 hover:text-primary transition-all"
-                  >
-                    <Bot className="w-4 h-4" />
-                    <span className="hidden sm:inline">Ask AI</span>
-                  </Button>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="p-4 sm:p-6">
-              <div className="space-y-4 sm:space-y-6">
-                <div>
-                  <div className="flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-3 mb-2">
-                    <span className="text-2xl sm:text-3xl md:text-4xl font-bold card-text break-all">
-                      ${currentPrice.toLocaleString()}
-                    </span>
-                    <div
-                      className={`flex items-center gap-1 text-base sm:text-lg font-medium ${
-                        isPositive ? "text-green-400" : "text-red-400"
-                      }`}
-                    >
-                      {isPositive ? (
-                        <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5" />
-                      ) : (
-                        <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5" />
+        <header className="mt-4 flex items-center gap-3 sm:gap-4">
+          <CoinLogo coin={coin} />
+          <div className="min-w-0 flex-1">
+            <h1 className="font-display text-2xl font-extrabold leading-tight tracking-[-0.02em] text-balance wrap-break-word sm:text-4xl">{coin.name}</h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              {symbol}
+              {market.market_cap_rank ? <span className="tabular-nums"> · Rank #{market.market_cap_rank}</span> : null}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={() => (session ? favorite.mutate(!isFavorite) : router.push(loginHref(`/coins/${coinId}`)))}
+            disabled={favorite.isPending}
+            aria-pressed={isFavorite}
+            aria-label={isFavorite ? "Watching, on your watchlist" : "Watch, add to your watchlist"}
+            className="h-10 min-w-10"
+          >
+            <Star className={cn("size-4", isFavorite && "fill-amber-500 text-amber-500")} />
+            <span className="hidden sm:inline">{isFavorite ? "Watching" : "Watch"}</span>
+          </Button>
+          <Button onClick={() => openChat()} aria-label={`Ask AI about ${coin.name}`} className="h-10 min-w-10 sm:px-4">
+            <Sparkles className="size-4" />
+            <span className="hidden sm:inline">Ask AI</span>
+          </Button>
+        </header>
+        {favorite.isError && (
+          <p role="alert" className="mt-3 text-sm text-destructive">Your watchlist wasn&apos;t updated. Try the star again.</p>
+        )}
+
+        <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-5">
+          <div className="min-w-0 space-y-4 lg:space-y-5">
+            <section aria-label="Price" className={CARD}>
+              <Suspense fallback={<div className="h-[480px] rounded-lg bg-muted/40 motion-safe:animate-pulse" />}>
+                <PriceChart key={coinId} coinId={coinId}>
+                  <div className="min-w-0">
+                    <p className="font-display text-4xl font-extrabold leading-none tracking-[-0.03em] tabular-nums wrap-break-word sm:text-5xl">
+                      {formatPrice(market.current_price?.usd)}
+                    </p>
+                    <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                      <span><Delta value={market.price_change_percentage_24h} className="text-base" /> past 24 hours</span>
+                      {updated && (
+                        <span className="tabular-nums">
+                          Updated {updated.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+                        </span>
                       )}
-                      {Math.abs(priceChange).toFixed(2)}%
-                    </div>
-                  </div>
-                  <p className="text-xs sm:text-sm card-text-muted">24h change</p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 sm:gap-4 pt-4 border-t border-border">
-                  <div>
-                    <p className="text-xs sm:text-sm card-text-muted mb-1">Market Cap</p>
-                    <p className="text-base sm:text-lg font-semibold card-text break-all">
-                      ${marketCap}B
                     </p>
                   </div>
-                  <div>
-                    <p className="text-xs sm:text-sm card-text-muted mb-1">Circulating Supply</p>
-                    <p className="text-base sm:text-lg font-semibold card-text break-all">
-                      {circulatingSupply}
-                    </p>
-                  </div>
-                  {totalSupply && (
-                    <div className="col-span-2 sm:col-span-1">
-                      <p className="text-xs sm:text-sm card-text-muted mb-1">Total Supply</p>
-                      <p className="text-base sm:text-lg font-semibold card-text break-all">
-                        {totalSupply}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+                </PriceChart>
+              </Suspense>
+            </section>
 
-          <Suspense fallback={
-            <Card className="glass-card-light border border-border p-4 sm:p-6">
-              <div className="h-[250px] sm:h-[300px] md:h-[350px] flex items-center justify-center">
-                <div className="animate-pulse text-muted-foreground text-sm">Loading chart...</div>
-              </div>
-            </Card>
-          }>
-            <PriceChart coinId={coinId} days={30} />
-          </Suspense>
+            <AskBar name={coin.name} symbol={symbol} onAsk={openChat} />
+          </div>
 
-          {description && (
-            <Card className="glass-card-light border border-border">
-              <CardHeader className="p-4 sm:p-6">
-                <CardTitle className="card-text text-lg sm:text-xl">About {coin.name}</CardTitle>
-              </CardHeader>
-              <CardContent className="p-4 sm:p-6">
-                <p className="card-text text-sm sm:text-base leading-relaxed">
-                  {description}
-                </p>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-
-        <div className="space-y-4 sm:space-y-6">
-          <BacktestRunner coinId={coinId} coinSymbol={coin.symbol} />
-
-          <Card className="glass-card-light border border-border">
-            <CardHeader className="p-4 sm:p-6">
-              <CardTitle className="card-text text-lg sm:text-xl">Links</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 p-4 sm:p-6">
-              {coin.links?.homepage?.[0] && (
-                <a
-                  href={coin.links.homepage[0]}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-2 sm:p-3 rounded-lg hover:bg-muted/50 transition-colors"
-                >
-                  <span className="card-text text-sm sm:text-base">Website</span>
-                  <ExternalLink className="w-4 h-4 card-text-muted shrink-0" />
-                </a>
+          <aside aria-label="Market data" className="space-y-4 lg:row-span-2 lg:space-y-5">
+            <section className={CARD}>
+              <h2 className="text-base font-semibold">Market stats</h2>
+              <DayRange low={market.low_24h?.usd} high={market.high_24h?.usd} price={market.current_price?.usd} />
+              <dl className="mt-5 space-y-3">
+                <Stat label="Market cap">{formatCompact(market.market_cap?.usd, true)}</Stat>
+                <Stat label="Fully diluted value">{formatCompact(market.fully_diluted_valuation?.usd, true)}</Stat>
+                <Stat label="24h volume">{formatCompact(market.total_volume?.usd, true)}</Stat>
+                <Stat label="Volume / market cap">
+                  {market.total_volume?.usd && market.market_cap?.usd
+                    ? `${((market.total_volume.usd / market.market_cap.usd) * 100).toFixed(2)}%`
+                    : "—"}
+                </Stat>
+              </dl>
+              {hasFullData && (
+                <dl className="mt-5 space-y-3 border-t border-border/60 pt-5">
+                  <Stat label="All-time high" note={market.ath_change_percentage?.usd}>{formatPrice(market.ath?.usd)}</Stat>
+                  <Stat label="All-time low" note={market.atl_change_percentage?.usd}>{formatPrice(market.atl?.usd)}</Stat>
+                </dl>
               )}
-              {coin.links?.blockchain_site?.[0] && (
-                <a
-                  href={coin.links.blockchain_site[0]}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-2 sm:p-3 rounded-lg hover:bg-muted/50 transition-colors"
-                >
-                  <span className="card-text text-sm sm:text-base">Explorer</span>
-                  <ExternalLink className="w-4 h-4 card-text-muted shrink-0" />
-                </a>
-              )}
-            </CardContent>
-          </Card>
+            </section>
 
-          <Card className="glass-card-light border border-border">
-            <CardHeader className="p-4 sm:p-6">
-              <CardTitle className="card-text text-lg sm:text-xl flex items-center justify-between">
-                <span>Market Stats</span>
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                  <span className="text-xs text-muted-foreground font-normal">Live</span>
-                </div>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 sm:space-y-4 p-4 sm:p-6">
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">24h High</span>
-                <span className="card-text font-medium text-sm sm:text-base break-all text-right">
-                  ${high24h}
-                </span>
-              </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">24h Low</span>
-                <span className="card-text font-medium text-sm sm:text-base break-all text-right">
-                  ${low24h}
-                </span>
-              </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">24h Volume</span>
-                <span className="card-text font-medium text-sm sm:text-base break-all text-right">
-                  ${volume24h}B
-                </span>
-              </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">Vol/MCap Ratio</span>
-                <span className="card-text font-medium text-sm sm:text-base break-all text-right">
-                  {volumeToMarketCapRatio}%
-                </span>
-              </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">All-Time High</span>
-                <span className="card-text font-medium text-sm sm:text-base break-all text-right">
-                  ${ath}
-                </span>
-              </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">From ATH</span>
-                <span className={`font-medium text-sm sm:text-base break-all text-right ${
-                  athChange >= 0 ? 'text-green-400' : 'text-red-400'
-                }`}>
-                  {athChange.toFixed(2)}%
-                </span>
-              </div>
-            </CardContent>
-          </Card>
+            {hasFullData && (
+              <section className={CARD}>
+                <h2 className="text-base font-semibold">Performance</h2>
+                <dl className="mt-4 space-y-3">
+                  <Stat label="24 hours"><Delta value={market.price_change_percentage_24h} /></Stat>
+                  <Stat label="7 days"><Delta value={market.price_change_percentage_7d} /></Stat>
+                  <Stat label="30 days"><Delta value={market.price_change_percentage_30d} /></Stat>
+                  <Stat label="1 year"><Delta value={market.price_change_percentage_1y} /></Stat>
+                </dl>
+              </section>
+            )}
 
-          <Card className="glass-card-light border border-border">
-            <CardHeader className="p-4 sm:p-6">
-              <CardTitle className="card-text text-lg sm:text-xl">Price Performance</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 sm:space-y-4 p-4 sm:p-6">
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">24 Hours</span>
-                <div className={`flex items-center gap-1 font-medium text-sm sm:text-base ${
-                  priceChange >= 0 ? 'text-green-400' : 'text-red-400'
-                }`}>
-                  {priceChange >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                  {Math.abs(priceChange).toFixed(2)}%
-                </div>
-              </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">7 Days</span>
-                <div className={`flex items-center gap-1 font-medium text-sm sm:text-base ${
-                  priceChange7d >= 0 ? 'text-green-400' : 'text-red-400'
-                }`}>
-                  {priceChange7d >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                  {Math.abs(priceChange7d).toFixed(2)}%
-                </div>
-              </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">30 Days</span>
-                <div className={`flex items-center gap-1 font-medium text-sm sm:text-base ${
-                  priceChange30d >= 0 ? 'text-green-400' : 'text-red-400'
-                }`}>
-                  {priceChange30d >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                  {Math.abs(priceChange30d).toFixed(2)}%
-                </div>
-              </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">1 Year</span>
-                <div className={`flex items-center gap-1 font-medium text-sm sm:text-base ${
-                  priceChange1y >= 0 ? 'text-green-400' : 'text-red-400'
-                }`}>
-                  {priceChange1y >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                  {Math.abs(priceChange1y).toFixed(2)}%
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+            {hasFullData && <Supply market={market} symbol={symbol} />}
 
-          <Card className="glass-card-light border border-border">
-            <CardHeader className="p-4 sm:p-6">
-              <CardTitle className="card-text text-lg sm:text-xl">Supply & Valuation</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 sm:space-y-4 p-4 sm:p-6">
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">Market Cap</span>
-                <span className="card-text font-medium text-sm sm:text-base break-all text-right">
-                  ${marketCap}B
-                </span>
-              </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">MCap Change 24h</span>
-                <div className={`flex items-center gap-1 font-medium text-sm sm:text-base ${
-                  marketCapChange24h >= 0 ? 'text-green-400' : 'text-red-400'
-                }`}>
-                  {marketCapChange24h >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                  {Math.abs(marketCapChange24h).toFixed(2)}%
-                </div>
-              </div>
-              {fullyDilutedValuation !== '0.00' && (
-                <div className="flex justify-between items-center gap-2">
-                  <span className="card-text-muted text-xs sm:text-sm">Fully Diluted Val.</span>
-                  <span className="card-text font-medium text-sm sm:text-base break-all text-right">
-                    ${fullyDilutedValuation}B
-                  </span>
-                </div>
-              )}
-              <div className="flex justify-between items-center gap-2">
-                <span className="card-text-muted text-xs sm:text-sm">Circulating Supply</span>
-                <span className="card-text font-medium text-sm sm:text-base break-all text-right">
-                  {circulatingSupply}
-                </span>
-              </div>
-              {totalSupply && (
-                <div className="flex justify-between items-center gap-2">
-                  <span className="card-text-muted text-xs sm:text-sm">Total Supply</span>
-                  <span className="card-text font-medium text-sm sm:text-base break-all text-right">
-                    {totalSupply}
-                  </span>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+            <BacktestRunner coinId={coinId} coinSymbol={coin.symbol} />
+          </aside>
+
+          <About coin={coin} />
         </div>
       </div>
-    </div>
     </>
   )
-})
+}
 
-export default CoinDetailClient
+function CoinLogo({ coin }: { coin: CoinDetails }) {
+  const src = coin.image?.large
+  if (!src) {
+    return (
+      <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full bg-muted text-lg font-semibold sm:size-14">
+        {coin.name.charAt(0)}
+      </span>
+    )
+  }
+  return <Image src={src} alt="" width={56} height={56} className="size-12 shrink-0 rounded-full sm:size-14" />
+}
+
+/** A signed change: arrow, sign and colour together, so it never relies on colour alone. */
+function Delta({ value, className }: { value?: number | null; className?: string }) {
+  if (value == null) return <span className={className}>—</span>
+  const Arrow = value > 0 ? ArrowUp : ArrowDown
+  return (
+    <span
+      className={cn(
+        "inline-flex items-baseline gap-0.5 font-medium tabular-nums",
+        value > 0 && "text-emerald-700 dark:text-emerald-400",
+        value < 0 && "text-red-700 dark:text-red-400",
+        className
+      )}
+    >
+      {value !== 0 && <Arrow aria-hidden className="size-3.5 self-center" strokeWidth={2.5} />}
+      {formatPercent(value)}
+    </span>
+  )
+}
+
+function Stat({ label, note, children }: { label: string; note?: number; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right font-medium tabular-nums">
+        {children}
+        {note != null && <span className="block text-xs font-normal text-muted-foreground">{formatPercent(note)} since</span>}
+      </dd>
+    </div>
+  )
+}
+
+function DayRange({ low, high, price }: { low?: number; high?: number; price?: number }) {
+  if (!low || !high || !price) return null
+  const position = high > low ? Math.min(100, Math.max(0, ((price - low) / (high - low)) * 100)) : 50
+
+  return (
+    <div className="mt-4">
+      <p className="text-sm text-muted-foreground">24h range</p>
+      <div aria-hidden className="relative mt-3 h-1.5 rounded-full bg-muted">
+        <span
+          className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-foreground"
+          style={{ left: `clamp(7px, ${position}%, calc(100% - 7px))` }}
+        />
+      </div>
+      <p className="mt-2.5 flex justify-between gap-3 text-sm font-medium tabular-nums">
+        <span><span className="sr-only">Low </span>{formatPrice(low)}</span>
+        <span><span className="sr-only">High </span>{formatPrice(high)}</span>
+      </p>
+    </div>
+  )
+}
+
+function Supply({ market, symbol }: { market: NonNullable<CoinDetails["market_data"]>; symbol: string }) {
+  const { circulating_supply: circulating, total_supply: total, max_supply: max } = market
+  const minted = circulating && max ? Math.min(100, (circulating / max) * 100) : null
+
+  return (
+    <section className={CARD}>
+      <h2 className="text-base font-semibold">Supply</h2>
+      {minted !== null && (
+        <div className="mt-4">
+          <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className="h-full rounded-full bg-primary" style={{ width: `${minted}%` }} />
+          </div>
+          <p className="mt-2.5 text-sm text-muted-foreground">
+            <span className="font-medium tabular-nums text-foreground">{minted.toFixed(1)}%</span> of the maximum is in circulation
+          </p>
+        </div>
+      )}
+      <dl className="mt-4 space-y-3">
+        <Stat label="Circulating">{formatCompact(circulating)} {symbol}</Stat>
+        <Stat label="Total">{formatCompact(total)}</Stat>
+        <Stat label="Maximum">{max ? formatCompact(max) : "No limit"}</Stat>
+      </dl>
+    </section>
+  )
+}
+
+function AskBar({ name, symbol, onAsk }: { name: string; symbol: string; onAsk: (question: string) => void }) {
+  const [question, setQuestion] = useState("")
+
+  return (
+    <section aria-labelledby="ask-heading" className={CARD}>
+      <h2 id="ask-heading" className="text-base font-semibold">Ask about {name}</h2>
+      <p className="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground">
+        <Globe aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        Searches the web for recent news and links every source.
+      </p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!question.trim()) return
+          onAsk(question.trim())
+          setQuestion("")
+        }}
+        className="mt-4 flex items-center gap-2 rounded-md border bg-background p-1.5 pl-4 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/25"
+      >
+        <input
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          aria-label={`Ask a question about ${name}`}
+          placeholder={`What's driving ${symbol} right now?`}
+          className="h-10 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+        />
+        <Button type="submit" size="icon-lg" disabled={!question.trim()} aria-label="Ask">
+          <ArrowUp />
+        </Button>
+      </form>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {coinPrompts(symbol).map((prompt) => (
+          <button
+            key={prompt}
+            type="button"
+            onClick={() => onAsk(prompt)}
+            className="min-h-9 rounded-md border border-border bg-muted/50 px-3.5 py-1.5 text-left text-sm text-foreground/85 outline-none transition-colors hover:border-border hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {prompt}
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function About({ coin }: { coin: CoinDetails }) {
+  const [expanded, setExpanded] = useState(false)
+  const text = coin.description?.en?.replace(/<[^>]*>/g, "").trim()
+  const isLong = !!text && text.length > LONG_DESCRIPTION
+  const links = [
+    { label: "Website", url: coin.links?.homepage?.[0] },
+    { label: "Explorer", url: coin.links?.blockchain_site?.[0] },
+    { label: "X", url: coin.links?.twitter_screen_name && `https://x.com/${coin.links.twitter_screen_name}` },
+    { label: "Reddit", url: coin.links?.subreddit_url },
+    { label: "GitHub", url: coin.links?.repos_url?.github?.[0] },
+  ].filter((link) => link.url)
+
+  if (!text && links.length === 0) return null
+
+  return (
+    <section className={cn(CARD, "min-w-0 self-start")}>
+      <h2 className="text-base font-semibold">About {coin.name}</h2>
+      {text && (
+        <p className={cn("mt-3 max-w-[68ch] text-[15px] leading-relaxed text-foreground/85 text-pretty", isLong && !expanded ? "line-clamp-5" : "whitespace-pre-line")}>
+          {text}
+        </p>
+      )}
+      {isLong && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+          className="mt-1 rounded-md py-2 text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {expanded ? "Show less" : "Read more"}
+        </button>
+      )}
+      {links.length > 0 && (
+        <ul className="mt-4 flex flex-wrap gap-2">
+          {links.map(({ label, url }) => (
+            <li key={label}>
+              <Button variant="outline" asChild>
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                  {label}
+                  <ArrowUpRight aria-hidden className="text-muted-foreground" />
+                </a>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}

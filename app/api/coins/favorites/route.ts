@@ -2,7 +2,9 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import Favorite from "@/models/Favorites";
+import { getCoinsByIds } from "@/services/crypto-service";
 
+/** The signed-in user's watchlist with live prices. */
 export async function GET() {
     try {
         const session = await getServerSession(authOptions);
@@ -11,33 +13,11 @@ export async function GET() {
         }
 
         await connectDB();
-
         const favorites = await Favorite.find({ userId: session.user.id });
-
-        const ids = favorites.map((f) => f.coinId).join(",");
-
-        if (!ids) return Response.json([]);
-
-        const res = await fetch(
-            `${process.env.COINGECKO_BASE_URL}/coins/markets?vs_currency=usd&ids=${ids}`
-        );
-
-        if (!res.ok) {
-            console.error("CoinGecko API error:", res.status, res.statusText);
-            return Response.json([]);
-        }
-
-        const data = await res.json();
-        
-        // Ensure we always return an array
-        if (!Array.isArray(data)) {
-            console.error("CoinGecko API returned non-array data:", data);
-            return Response.json([]);
-        }
-        
-        return Response.json(data);
+        return Response.json(await getCoinsByIds(favorites.map((f) => f.coinId)));
     } catch (error) {
+        // An error, not an empty list, so the page never claims the watchlist is empty.
         console.error("Error fetching favorites:", error);
-        return Response.json([]);
+        return Response.json({ error: "Watchlist prices didn't load" }, { status: 502 });
     }
 }

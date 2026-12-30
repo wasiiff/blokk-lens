@@ -29,6 +29,7 @@ html.lenis body {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-outfit), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-archivo), var(--font-outfit), sans-serif;
   --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --color-sidebar-ring: var(--sidebar-ring);
@@ -102,6 +103,10 @@ html.lenis body {
   --sidebar-accent-foreground: oklch(0.09 0 0);
   --sidebar-border: oklch(0.88 0 0);
   --sidebar-ring: oklch(0.40 0.18 264);
+  --series-price: #2f55d4;
+  --series-sma20: #c2570c;
+  --series-sma50: #0a9382;
+  --series-fourth: #9a3fb5;
 }
 
 .dark {
@@ -136,6 +141,10 @@ html.lenis body {
   --sidebar-accent-foreground: oklch(0.98 0 0);
   --sidebar-border: oklch(0.28 0 0);
   --sidebar-ring: oklch(0.60 0.20 264);
+  --series-price: #4f7cf7;
+  --series-sma20: #d9731a;
+  --series-sma50: #14a38f;
+  --series-fourth: #b565d0;
 }
 
 @layer base {
@@ -352,9 +361,53 @@ html.lenis body {
   animation: glow 2s ease-in-out infinite alternate;
 }
 
+/* Loading blocks, filling in one after another */
+.block-pulse {
+  animation: block-pulse 1.4s ease-in-out infinite both;
+}
+
+@keyframes block-pulse {
+  0%, 100% {
+    opacity: 0.2;
+  }
+  40% {
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block-pulse {
+    animation: none;
+    opacity: 0.4;
+  }
+}
+
 @keyframes shimmer {
   100% {
     transform: translateX(100%);
+  }
+}
+
+/* The live "Searching…" / "Thinking…" label */
+.text-shimmer {
+  color: transparent;
+  background: linear-gradient(90deg, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%) 100% 0 / 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: text-shimmer 1.8s linear infinite;
+}
+
+@keyframes text-shimmer {
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .text-shimmer {
+    animation: none;
+    background: none;
+    color: var(--muted-foreground);
   }
 }
 

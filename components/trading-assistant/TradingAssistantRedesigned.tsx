@@ -12,7 +12,8 @@ import {
   ThumbsDown,
   Target,
   Brain,
-  Loader2,
+  RotateCcw,
+  Square,
   PieChart,
   Menu,
   X,
@@ -25,27 +26,27 @@ import {
   ArrowUp,
   ArrowLeft,
   Plus,
-  Globe2,
+  Globe,
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { motion, AnimatePresence } from 'framer-motion';
+import { cn, loginHref } from '@/lib/utils';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
+import AssistantCards from './AssistantCards';
 import ChatMarkdown from './ChatMarkdown';
+import { WebSearch } from '@/components/ui/web-search';
+import { readAssistantEvents, type WebSource } from '@/lib/assistant-stream';
+import type { AssistantCard } from '@/lib/assistant-cards';
+import { coinPrompts } from '@/lib/coin-prompts';
 import { useSession } from 'next-auth/react';
 import { Logo } from '@/components/ui/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
+import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
+import { useAccount } from 'wagmi';
 
 interface SuggestedPrompt {
   icon: React.ReactNode;
   title: string;
   prompt: string;
-}
-
-interface WebSource {
-  title: string;
-  url: string;
-  snippet: string;
-  publishedDate?: string;
 }
 
 interface Message {
@@ -54,6 +55,17 @@ interface Message {
   content: string;
   feedback?: 'up' | 'down' | null;
   sources?: WebSource[];
+  /** Set when this answer searched the web. */
+  search?: { query: string; status: 'searching' | 'done' };
+  /** What is being looked up, until the answer starts. */
+  status?: string;
+  cards?: AssistantCard[];
+  /** Questions to ask next, written for this answer. */
+  suggestions?: string[];
+  /** Set when the answer failed; `content` then holds whatever arrived first. */
+  error?: string;
+  /** The session ended, so signing in is the way forward and not trying again. */
+  signedOut?: boolean;
 }
 
 interface ChatSession {
@@ -65,42 +77,42 @@ interface ChatSession {
 }
 
 interface StoredChatMessage {
-  id?: string;
+  messageId?: string;
   _id?: string;
   role: 'user' | 'assistant';
   content: string;
   feedback?: 'up' | 'down' | null;
-  metadata?: { sources?: WebSource[] };
+  metadata?: { sources?: WebSource[]; cards?: AssistantCard[] };
 }
 
 const SUGGESTED_PROMPTS: SuggestedPrompt[] = [
   {
-    icon: <Bitcoin className="w-5 h-5" />,
+    icon: <Bitcoin className="size-4" />,
     title: "Bitcoin Analysis",
     prompt: "Analyze the current Bitcoin price trend and provide trading insights",
   },
   {
-    icon: <BarChart3 className="w-5 h-5" />,
+    icon: <BarChart3 className="size-4" />,
     title: "Technical Indicators",
     prompt: "Explain RSI, MACD, and Moving Averages for Ethereum",
   },
   {
-    icon: <Target className="w-5 h-5" />,
+    icon: <Target className="size-4" />,
     title: "Entry & Exit Points",
     prompt: "What are good entry and exit points for the top 10 cryptocurrencies?",
   },
   {
-    icon: <Brain className="w-5 h-5" />,
+    icon: <Brain className="size-4" />,
     title: "Portfolio Strategy",
     prompt: "Suggest a balanced crypto portfolio for moderate risk tolerance",
   },
   {
-    icon: <TrendingUp className="w-5 h-5" />,
+    icon: <TrendingUp className="size-4" />,
     title: "Market Trends",
     prompt: "What are the current market trends and which coins show strong momentum?",
   },
   {
-    icon: <PieChart className="w-5 h-5" />,
+    icon: <PieChart className="size-4" />,
     title: "Risk Management",
     prompt: "How should I manage risk when trading volatile altcoins?",
   },
@@ -124,23 +136,62 @@ const itemVariants = {
   },
 };
 
-function LiveSearchToggle({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
+interface ComposerProps {
+  value: string;
+  inputRef: React.RefObject<HTMLTextAreaElement | null>;
+  placeholder: string;
+  isLoading: boolean;
+  searchEnabled: boolean;
+  onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void;
+  onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
+  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  onStop: () => void;
+  onToggleSearch: () => void;
+}
+
+function Composer({ value, inputRef, placeholder, isLoading, searchEnabled, onChange, onKeyDown, onSubmit, onStop, onToggleSearch }: ComposerProps) {
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-pressed={enabled}
-      title={enabled ? 'Live web search is on' : 'Turn on live web search for recent news'}
-      className={cn(
-        "shrink-0 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition-colors",
-        enabled
-          ? "border-primary/40 bg-primary/10 text-primary"
-          : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
-      )}
+    <form
+      onSubmit={onSubmit}
+      className="rounded-2xl border bg-card p-2 text-left shadow-xs transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/25"
     >
-      <Globe2 className="w-3.5 h-3.5" />
-      <span>{enabled ? 'Live search' : 'Search off'}</span>
-    </button>
+      <textarea
+        ref={inputRef}
+        value={value}
+        onChange={onChange}
+        onKeyDown={onKeyDown}
+        placeholder={placeholder}
+        aria-label="Message BlokkLens AI"
+        className="block max-h-[150px] min-h-10 w-full resize-none bg-transparent px-2.5 py-2 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+        rows={1}
+      />
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onToggleSearch}
+          aria-pressed={searchEnabled}
+          title={searchEnabled ? 'Questions about recent events search the web' : 'Answers use market data only'}
+          className={cn(
+            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+            searchEnabled
+              ? "border-primary/40 bg-primary/10 text-foreground"
+              : "border-border text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <Globe className={cn("size-3.5", searchEnabled && "text-primary")} />
+          {searchEnabled ? 'Web search on' : 'Web search off'}
+        </button>
+        {isLoading ? (
+          <Button type="button" size="icon" variant="secondary" onClick={onStop} aria-label="Stop answering" className="rounded-xl">
+            <Square className="size-3 fill-current" />
+          </Button>
+        ) : (
+          <Button type="submit" size="icon" disabled={!value.trim()} aria-label="Send" className="rounded-xl">
+            <ArrowUp />
+          </Button>
+        )}
+      </div>
+    </form>
   );
 }
 
@@ -149,6 +200,8 @@ interface TradingAssistantRedesignedProps {
   coinSymbol?: string;
   isEmbedded?: boolean;
   forceMobile?: boolean;
+  /** A question asked from outside the chat; a new `id` sends it. */
+  request?: { id: number; text?: string };
   onSessionIdChange?: (sessionId: string) => void;
 }
 
@@ -157,18 +210,22 @@ function TradingAssistantRedesigned({
   coinSymbol, 
   isEmbedded = false,
   forceMobile = false,
+  request,
   onSessionIdChange
 }: TradingAssistantRedesignedProps) {
   const { data: session } = useSession();
+  const { address: walletAddress } = useAccount();
+  const searchParams = useSearchParams();
+  // A question from another page is filled in but never sent by itself: a link must not spend someone's quota.
+  const [inputValue, setInputValue] = useState(() => (isEmbedded ? '' : (searchParams.get('q') ?? '').slice(0, 1000)));
   const [sessionId, setSessionId] = useState(() => `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
-  const [inputValue, setInputValue] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [webSearchEnabled, setWebSearchEnabled] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false); // Default to closed for mobile-first
   const [chatHistory, setChatHistory] = useState<ChatSession[]>([]);
-  const searchParams = useSearchParams();
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const router = useRouter();
   const querySessionId = searchParams.get('sessionId');
 
@@ -200,7 +257,10 @@ function TradingAssistantRedesigned({
     return () => window.removeEventListener('resize', handleResize);
   }, [forceMobile]);
   const [loadingHistory, setLoadingHistory] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const isAtBottomRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
+  const handledRequestRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const activeRequestIdRef = useRef<string | null>(null);
@@ -220,41 +280,6 @@ function TradingAssistantRedesigned({
     activeRequestSessionIdRef.current = null;
     setIsLoading(false);
   }, []);
-
-  const getReplySuggestions = useCallback((content: string): string[] => {
-    const normalized = content.toLowerCase();
-    const defaultSuggestions = [
-      'Give me a concrete trade setup with entry, stop loss, and take profit.',
-      'What invalidates this setup and where should I cut the trade?',
-      'Convert this into a low-risk swing strategy for the next 3-7 days.',
-    ];
-
-    if (normalized.includes('bitcoin') || normalized.includes('btc')) {
-      return [
-        'Now analyze BTC on a higher timeframe and confirm the direction.',
-        'Give me BTC key support/resistance levels for today.',
-        'Create a BTC scalp setup with tight risk management.',
-      ];
-    }
-
-    if (normalized.includes('ethereum') || normalized.includes('eth')) {
-      return [
-        'Now compare ETH strength vs BTC and suggest where momentum is better.',
-        'Give me ETH intraday support/resistance and a short-term setup.',
-        'What are the top ETH risk factors before entering now?',
-      ];
-    }
-
-    if (coinSymbol) {
-      return [
-        `Give me a high-conviction ${coinSymbol.toUpperCase()} setup with R:R > 2.0.`,
-        `What are the best entry zones for ${coinSymbol.toUpperCase()} if price pulls back?`,
-        `Build a safer ${coinSymbol.toUpperCase()} plan with strict stop loss levels.`,
-      ];
-    }
-
-    return defaultSuggestions;
-  }, [coinSymbol]);
 
   const loadChatHistory = useCallback(async () => {
     if (!session?.user) return;
@@ -295,11 +320,12 @@ function TradingAssistantRedesigned({
         const data = await res.json();
         if (data && data.messages) {
           const loadedMessages = (data.messages as StoredChatMessage[]).map((msg, idx: number) => ({
-            id: msg.id || msg._id || `${msg.role}-${sid}-${idx}`,
+            id: msg.messageId || msg._id || `${msg.role}-${sid}-${idx}`,
             role: msg.role,
             content: msg.content,
             feedback: msg.feedback,
             sources: msg.metadata?.sources,
+            cards: msg.metadata?.cards,
           }));
           setMessages(loadedMessages);
           setSessionId(sid);
@@ -310,9 +336,8 @@ function TradingAssistantRedesigned({
     }
   };
 
-  const deleteChatSession = async (sid: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    
+  const deleteChatSession = async (sid: string) => {
+    setConfirmingId(null);
     try {
       const res = await fetch(`/api/chat-history?sessionId=${sid}`, {
         method: 'DELETE',
@@ -343,17 +368,15 @@ function TradingAssistantRedesigned({
     };
   }, [cancelActiveRequest]);
 
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, []);
-
+  // Follow the answer as it streams, unless the reader has scrolled up.
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, scrollToBottom]);
-
-  const handleSuggestedPrompt = useCallback((prompt: string) => {
-    setInputValue(prompt);
-    inputRef.current?.focus();
+    const el = scrollRef.current;
+    if (!el?.firstElementChild) return;
+    const observer = new ResizeObserver(() => {
+      if (isAtBottomRef.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
   }, []);
 
   const handleCopy = useCallback(async (content: string, index: number) => {
@@ -376,7 +399,7 @@ function TradingAssistantRedesigned({
     }
   }, []);
 
-  const sendMessage = useCallback(async (rawInput: string) => {
+  const sendMessage = useCallback(async (rawInput: string, history: Message[] = messages) => {
     const nextInput = rawInput.trim();
     if (!nextInput || isLoading) return;
 
@@ -391,8 +414,13 @@ function TradingAssistantRedesigned({
 
     const assistantId = `assistant-${Date.now()}`;
 
-    const outgoingMessages = [...messages, userMessage];
-    setMessages(prev => [...prev, userMessage, { id: assistantId, role: 'assistant', content: '' }]);
+    // Failed or stopped answers have nothing to send back to the model.
+    const outgoingMessages = [...history, userMessage].filter(m => m.content || m.cards?.length);
+    const updateAnswer = (change: (answer: Message) => Partial<Message>) =>
+      setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, ...change(m) } : m));
+
+    isAtBottomRef.current = true;
+    setMessages([...history, userMessage, { id: assistantId, role: 'assistant', content: '' }]);
     setInputValue('');
     if (inputRef.current) inputRef.current.style.height = 'auto';
     setIsLoading(true);
@@ -408,80 +436,47 @@ function TradingAssistantRedesigned({
         body: JSON.stringify({
           messages: outgoingMessages,
           sessionId: requestSessionId,
+          answerId: assistantId,
           coinId,
+          walletAddress,
           webSearch: webSearchEnabled,
         }),
         signal: abortControllerRef.current.signal,
       });
 
       if (!response.ok) {
-        let errorMsg = 'Failed to get response';
-        try {
-          const errorData = await response.json();
-          errorMsg = errorData.error || errorData.message || errorMsg;
-        } catch {
-          errorMsg = response.statusText;
+        const body = await response.json().catch(() => null);
+        updateAnswer(() => ({
+          error: body?.error ?? 'The assistant is not available right now. Try again in a moment.',
+          signedOut: response.status === 401,
+        }));
+        return;
+      }
+
+      if (!response.body) throw new Error('Empty response');
+
+      for await (const event of readAssistantEvents(response.body)) {
+        if (activeRequestIdRef.current !== requestId || currentSessionIdRef.current !== requestSessionId) break;
+
+        if (event.type === 'status') {
+          updateAnswer(() => ({ status: event.label }));
+        } else if (event.type === 'card') {
+          updateAnswer(m => ({ cards: [...(m.cards ?? []), event.card] }));
+        } else if (event.type === 'done') {
+          // The reader can move on while the suggestions are written.
+          setIsLoading(false);
+          if (session?.user) loadChatHistory();
+        } else if (event.type === 'suggestions') {
+          updateAnswer(() => ({ suggestions: event.questions }));
+        } else if (event.type === 'search') {
+          updateAnswer(() => ({ search: { query: event.query, status: 'searching' } }));
+        } else if (event.type === 'sources') {
+          updateAnswer(m => ({ sources: event.sources, search: m.search && { ...m.search, status: 'done' } }));
+        } else if (event.type === 'text') {
+          updateAnswer(m => ({ content: m.content + event.text }));
+        } else {
+          updateAnswer(() => ({ error: event.message }));
         }
-        throw new Error(errorMsg);
-      }
-
-      let sources: WebSource[] = [];
-      try {
-        const encodedSources = response.headers.get('X-Web-Sources');
-        if (encodedSources) {
-          const parsed = JSON.parse(decodeURIComponent(encodedSources));
-          if (Array.isArray(parsed)) sources = parsed;
-        }
-      } catch (parseError) {
-        console.error('Failed to parse web sources:', parseError);
-      }
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-      let assistantMessage = '';
-
-      if (reader) {
-        while (true) {
-          if (
-            activeRequestIdRef.current !== requestId ||
-            activeRequestSessionIdRef.current !== requestSessionId ||
-            currentSessionIdRef.current !== requestSessionId
-          ) {
-            break;
-          }
-
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          const chunk = decoder.decode(value);
-          assistantMessage += chunk;
-
-          setMessages(prev => {
-            const existing = prev.find(m => m.id === assistantId);
-            if (existing) {
-              return prev.map(m => m.id === assistantId ? { ...m, content: assistantMessage } : m);
-            }
-            return [...prev, { id: assistantId, role: 'assistant' as const, content: assistantMessage }];
-          });
-        }
-      }
-
-      if (
-        sources.length > 0 &&
-        activeRequestIdRef.current === requestId &&
-        currentSessionIdRef.current === requestSessionId
-      ) {
-        setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, sources } : m));
-      }
-
-      if (
-        session?.user &&
-        activeRequestIdRef.current === requestId &&
-        currentSessionIdRef.current === requestSessionId
-      ) {
-        setTimeout(() => {
-          loadChatHistory();
-        }, 500);
       }
     } catch (error) {
       if (
@@ -491,11 +486,10 @@ function TradingAssistantRedesigned({
         currentSessionIdRef.current === requestSessionId
       ) {
         console.error('Error:', error);
-        setMessages(prev => prev.map(message =>
-          message.id === assistantId
-            ? { ...message, content: 'Sorry, I encountered an error. Please try again.' }
-            : message
-        ));
+        updateAnswer(m => ({
+          error: "The connection dropped before the answer finished. Check your network and try again.",
+          search: m.search && { ...m.search, status: 'done' },
+        }));
       }
     } finally {
       if (activeRequestIdRef.current === requestId) {
@@ -505,22 +499,75 @@ function TradingAssistantRedesigned({
         abortControllerRef.current = null;
       }
     }
-  }, [coinId, isLoading, loadChatHistory, messages, session, webSearchEnabled]);
+  }, [coinId, isLoading, loadChatHistory, messages, session, walletAddress, webSearchEnabled]);
 
   const handleFormSubmit = useCallback(async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     await sendMessage(inputValue);
   }, [inputValue, sendMessage]);
 
-  const handleFeedback = useCallback((messageId: string, feedback: 'up' | 'down') => {
-    setMessages(prev => prev.map(m => 
-      m.id === messageId ? { ...m, feedback: m.feedback === feedback ? null : feedback } : m
+  // Drop the failed exchange and ask the same question again.
+  const retry = (index: number) => {
+    const question = messages[index - 1];
+    if (question) sendMessage(question.content, messages.slice(0, index - 1));
+  };
+
+  const stop = () => {
+    cancelActiveRequest();
+    inputRef.current?.focus();
+    setMessages(prev => prev.map((m, i) =>
+      i === prev.length - 1 ? { ...m, search: m.search && { ...m.search, status: 'done' }, error: m.content || m.cards?.length ? undefined : 'You stopped this answer.' } : m
     ));
+  };
+
+  // Send a question asked from the page the chat is docked on, or just get ready to type one.
+  useEffect(() => {
+    if (!request || request.id === handledRequestRef.current) return;
+    const { id, text } = request;
+    const timer = setTimeout(() => {
+      handledRequestRef.current = id;
+      if (!text) inputRef.current?.focus();
+      else if (isLoading) setInputValue(text);
+      else sendMessage(text);
+    });
+    return () => clearTimeout(timer);
+  }, [request, isLoading, sendMessage]);
+
+  const handleFeedback = useCallback(async (message: Message, value: 'up' | 'down') => {
+    const setFeedback = (feedback: Message['feedback']) =>
+      setMessages(prev => prev.map(m => m.id === message.id ? { ...m, feedback } : m));
+    const feedback = message.feedback === value ? null : value;
+
+    setFeedback(feedback);
+    const saved = await fetch('/api/chat-history', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: currentSessionIdRef.current, messageId: message.id, feedback }),
+    }).then(res => res.ok, () => false);
+    if (!saved) setFeedback(message.feedback);
   }, []);
 
   const showWelcome = messages.length === 0;
+  const composer = (
+    <Composer
+      value={inputValue}
+      inputRef={inputRef}
+      placeholder={coinSymbol ? `Ask about ${coinSymbol.toUpperCase()}…` : 'Ask about a coin, a setup or the news…'}
+      isLoading={isLoading}
+      searchEnabled={webSearchEnabled}
+      onChange={handleInputChange}
+      onKeyDown={handleKeyDown}
+      onSubmit={handleFormSubmit}
+      onStop={stop}
+      onToggleSearch={() => setWebSearchEnabled(value => !value)}
+    />
+  );
+  const suggestedPrompts: SuggestedPrompt[] = coinSymbol
+    ? coinPrompts(coinSymbol).map(prompt => ({ icon: null, title: prompt, prompt }))
+    : SUGGESTED_PROMPTS;
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className={cn(
       "flex bg-background overflow-hidden relative",
       isEmbedded ? "w-full h-full" : "fixed inset-0"
@@ -557,24 +604,17 @@ function TradingAssistantRedesigned({
              <div className="w-64 flex flex-col h-full">
               {/* Header with logo and close button */}
         <div className="h-14 px-4 flex items-center justify-between border-b border-dashed border-border">
-          <div 
-            className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"
-            onClick={() => router.push('/')}
-          >
-            <div className="w-6 h-6 flex items-center justify-center">
-              <Logo size="sm" className="w-full h-full text-primary" />
-            </div>
-            <div>
-              <h1 className="text-sm font-bold">BlokkLens</h1>
-            </div>
-          </div>
+          <Link href="/" className="flex items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Logo size="sm" className="size-6" />
+            <span className="text-sm font-bold">BlokkLens</span>
+          </Link>
           {/* Close button for mobile only */}
           <Button
             variant="ghost"
             size="icon"
             onClick={() => setSidebarOpen(false)}
             className="lg:hidden"
-            title="Close sidebar"
+            aria-label="Close chat history"
           >
             <X className="w-4 h-4" />
           </Button>
@@ -593,7 +633,7 @@ function TradingAssistantRedesigned({
 
               {/* Chat History */}
         <div className="flex-1 overflow-y-auto px-2.5 py-2" data-lenis-prevent>
-          <div className="text-xs font-medium text-muted-foreground/60 mb-2">
+          <div className="text-xs font-medium text-muted-foreground mb-2">
             RECENT CHATS
           </div>
                 
@@ -609,27 +649,42 @@ function TradingAssistantRedesigned({
                       <div
                         key={chat.sessionId}
                         className={cn(
-                          "group relative flex items-start gap-2 p-2 rounded-lg hover:bg-muted cursor-pointer transition-colors",
+                          "group flex items-center gap-1 rounded-lg pr-1 transition-colors hover:bg-muted",
                           chat.sessionId === sessionId && "bg-muted"
                         )}
-                        onClick={() => loadChatSession(chat.sessionId)}
                       >
-                        <MessageSquare className="w-3.5 h-3.5 text-muted-foreground shrink-0 mt-0.5" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-medium truncate">{chat.title}</p>
-                          <p className="text-xs text-muted-foreground/60">
-                            {new Date(chat.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                          </p>
-                        </div>
-                        
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
-                          onClick={(e) => deleteChatSession(chat.sessionId, e)}
+                        <button
+                          type="button"
+                          aria-current={chat.sessionId === sessionId || undefined}
+                          onClick={() => loadChatSession(chat.sessionId)}
+                          className="min-w-0 flex-1 rounded-lg p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          <Trash2 className="w-3.5 h-3.5 text-destructive" />
-                        </Button>
+                          <span className="block truncate text-sm font-medium" title={chat.title}>{chat.title}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {new Date(chat.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                          </span>
+                        </button>
+                        {confirmingId === chat.sessionId ? (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            autoFocus
+                            onBlur={() => setConfirmingId(null)}
+                            onClick={() => deleteChatSession(chat.sessionId)}
+                          >
+                            Delete
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Delete chat: ${chat.title}`}
+                            className="text-muted-foreground transition-opacity pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                            onClick={() => setConfirmingId(chat.sessionId)}
+                          >
+                            <Trash2 />
+                          </Button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -643,25 +698,12 @@ function TradingAssistantRedesigned({
 
               {/* User Section */}
         <div className="p-2.5 border-t border-dashed border-border mt-auto">
-          {session?.user ? (
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center">
-                <User className="w-3.5 h-3.5 text-primary" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-xs font-medium truncate">{session.user.name || session.user.email}</div>
-              </div>
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center">
+              <User className="w-3.5 h-3.5 text-primary" />
             </div>
-          ) : (
-            <Button 
-              variant="outline"
-              size="sm" 
-              className="w-full text-sm bg-muted/50 hover:bg-muted"
-              onClick={() => window.location.href = '/auth/login'}
-            >
-              Login
-            </Button>
-          )}
+            <div className="min-w-0 flex-1 truncate text-xs font-medium">{session?.user.name || session?.user.email}</div>
+          </div>
         </div>
             </div>
           </motion.div>
@@ -678,19 +720,21 @@ function TradingAssistantRedesigned({
             className="hidden lg:flex w-16 bg-card border-r border-dashed border-border flex-col items-center z-30"
           >
             {/* Logo area - matches expanded state height */}
-            <div 
-              className="h-14 flex items-center justify-center border-b border-dashed border-border w-full cursor-pointer hover:bg-primary/5 transition-colors"
-              onClick={() => router.push('/')}
+            <Link
+              href="/"
+              aria-label="BlokkLens home"
+              className="flex h-14 w-full items-center justify-center border-b border-dashed border-border outline-none transition-colors hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <Logo size="sm" className="w-6 h-6 text-primary" />
-            </div>
+              <Logo size="sm" className="size-6" />
+            </Link>
 
             {/* New Chat Icon - matches expanded padding */}
             <div className="py-2.5 border-b border-dashed border-border w-full flex justify-center">
               <button
                 onClick={startNewChat}
                 className="w-9 h-9 rounded-lg hover:bg-primary/10 text-primary flex items-center justify-center transition-colors"
-                title="New Chat"
+                title="New chat"
+                aria-label="New chat"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -701,19 +745,7 @@ function TradingAssistantRedesigned({
 
             {/* User Icon at Bottom - matches expanded padding */}
             <div className="p-2.5 border-t border-dashed border-border w-full flex justify-center">
-              {session?.user ? (
-                <div className="w-7 h-7 rounded-full flex items-center justify-center">
-                  <User className="w-3.5 h-3.5 text-primary" />
-                </div>
-              ) : (
-                <button
-                  onClick={() => window.location.href = '/auth/login'}
-                  className="w-7 h-7 rounded-full hover:bg-primary/10 flex items-center justify-center transition-colors"
-                  title="Login"
-                >
-                  <User className="w-3.5 h-3.5 text-primary" />
-                </button>
-              )}
+              <User className="w-3.5 h-3.5 text-primary" />
             </div>
           </motion.div>
         )}
@@ -722,23 +754,27 @@ function TradingAssistantRedesigned({
       {/* Main Chat Area */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="h-14 bg-card border-b border-dashed border-border flex items-center justify-between px-4">
+        <div className={cn("shrink-0 bg-card border-b border-dashed border-border flex items-center justify-between", isEmbedded ? "h-11 px-2" : "h-14 px-4")}>
           <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => router.back()}
-              title="Go back"
-              className="text-foreground hover:bg-muted/50"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-            <div className="w-px h-6 bg-border mx-1 hidden sm:block" />
+            {!isEmbedded && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => router.back()}
+                  aria-label="Go back"
+                  className="text-foreground hover:bg-muted/50"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </Button>
+                <div className="w-px h-6 bg-border mx-1 hidden sm:block" />
+              </>
+            )}
             <Button
               variant="ghost"
               size="icon"
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              title={sidebarOpen ? "Close Sidebar" : "Open Sidebar"}
+              aria-label={sidebarOpen ? "Close chat history" : "Open chat history"}
               className="text-foreground hover:bg-muted/50"
             >
               <AnimatePresence mode="wait">
@@ -762,33 +798,28 @@ function TradingAssistantRedesigned({
                 </motion.div>
               </AnimatePresence>
             </Button>
-            <span 
-              className="text-sm font-semibold cursor-pointer hover:text-primary transition-colors"
-              onClick={() => router.push('/')}
-            >
-              BlokkLens AI
-            </span>
+            {!isEmbedded && (
+              <Link href="/" className="rounded-md text-sm font-semibold outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+                BlokkLens AI
+              </Link>
+            )}
           </div>
           
+          {isEmbedded ? (
+            <Button variant="ghost" size="sm" onClick={startNewChat} disabled={showWelcome}>
+              <Plus />
+              New Chat
+            </Button>
+          ) : (
           <div className="flex items-center gap-2">
             <ThemeToggle />
             
-            {/* Login button - visible on mobile/desktop appropriately */}
-            {!session?.user && (
-              <Button
-                size="sm"
-                className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-4 h-8 font-medium shadow-lg shadow-primary/20"
-                onClick={() => window.location.href = '/auth/login'}
-              >
-                Login
-              </Button>
-            )}
             <Button
               variant="ghost"
               size="icon"
               className="text-muted-foreground hover:text-foreground hidden sm:flex"
               onClick={() => window.open('https://github.com/wasiiff', '_blank')}
-              title="GitHub"
+              aria-label="GitHub"
             >
               <Github className="w-5 h-5" />
             </Button>
@@ -797,65 +828,52 @@ function TradingAssistantRedesigned({
               size="icon"
               className="text-muted-foreground hover:text-foreground hidden sm:flex"
               onClick={() => window.open('https://x.com/wasif_bin_nasir', '_blank')}
-              title="X (Twitter)"
+              aria-label="X (Twitter)"
             >
               <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
               </svg>
             </Button>
           </div>
+          )}
         </div>
         
         {/* Messages Area */}
-        <div className="flex-1 overflow-y-auto relative" data-lenis-prevent>
-          <div className="max-w-4xl mx-auto px-6 py-8">
+        <div
+          ref={scrollRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            // Only scrolling up lets go; content growing below must not.
+            if (el.scrollTop < lastScrollTopRef.current) isAtBottomRef.current = false;
+            if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) isAtBottomRef.current = true;
+            lastScrollTopRef.current = el.scrollTop;
+          }}
+          className="flex-1 overflow-y-auto relative"
+          data-lenis-prevent
+        >
+          <div className={cn("mx-auto max-w-3xl px-4 py-6", !isEmbedded && "sm:px-6 sm:py-8")}>
             {showWelcome ? (
               /* Welcome Screen */
               <motion.div
                 initial="hidden"
                 animate="visible"
                 variants={containerVariants}
-                className="flex flex-col items-center justify-center min-h-[calc(100vh-240px)]"
+                className={cn("flex flex-col items-center justify-center", !isEmbedded && "min-h-[calc(100dvh-240px)]")}
               >
                 <motion.div variants={itemVariants} className="text-center mb-6">
                   <div className="inline-flex items-center justify-center w-12 h-12 mb-4">
                     <Logo size="lg" className="w-8 h-8 text-primary" />
                   </div>
-                  <h1 className="text-3xl md:text-4xl font-bold mb-3">
-                    Trade Smarter with BlokkLens AI
+                  <h1 className={cn("mb-2 font-semibold tracking-tight text-balance", isEmbedded ? "text-xl" : "text-3xl md:text-4xl")}>
+                    {coinSymbol ? `Ask about ${coinSymbol.toUpperCase()}` : 'What do you want to know?'}
                   </h1>
                   <p className="text-sm text-muted-foreground max-w-2xl mx-auto">
-                    Your AI wingman for intelligent crypto trading insights
+                    Live prices, technical signals and recent news, with every source linked.
                   </p>
                 </motion.div>
 
                 <motion.div variants={itemVariants} className="w-full max-w-3xl">
-                  <form onSubmit={handleFormSubmit} className="relative">
-                    <div className="bg-card rounded-2xl border-2 border-dashed border-border p-3 shadow-sm hover:border-primary/50 transition-colors">
-                      <div className="flex items-center gap-3">
-                        <LiveSearchToggle
-                          enabled={webSearchEnabled}
-                          onToggle={() => setWebSearchEnabled(value => !value)}
-                        />
-                        <textarea
-                          ref={inputRef}
-                          value={inputValue}
-                          onChange={handleInputChange}
-                          onKeyDown={handleKeyDown}
-                          placeholder="Ask me how to start a conversation..."
-                          className="flex-1 bg-transparent placeholder:text-muted-foreground resize-none outline-none text-sm max-h-25"
-                          rows={1}
-                        />
-                        <button
-                          type="submit"
-                          disabled={!inputValue.trim() || isLoading}
-                          className="p-2 rounded-lg bg-primary hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed text-primary-foreground transition-all shrink-0"
-                        >
-                          <ArrowUp className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  </form>
+                  {composer}
                 </motion.div>
 
                 {/* Suggested Actions */}
@@ -863,16 +881,14 @@ function TradingAssistantRedesigned({
                   variants={containerVariants}
                   className="flex flex-wrap gap-2 mt-6 w-full max-w-3xl justify-center"
                 >
-                  {SUGGESTED_PROMPTS.map((prompt, index) => (
+                  {suggestedPrompts.map((prompt, index) => (
                     <motion.button
                       key={index}
                       variants={itemVariants}
-                      onClick={() => handleSuggestedPrompt(prompt.prompt)}
-                      className="group relative flex items-center gap-2 px-4 py-2 rounded-full bg-card border border-border hover:border-primary/50 hover:bg-muted transition-all text-xs font-medium"
+                      onClick={() => sendMessage(prompt.prompt)}
+                      className="flex min-h-9 items-center gap-2 rounded-full border border-border/60 bg-card px-3.5 py-1.5 text-left text-sm outline-none transition-colors hover:border-border hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <div className="text-primary">
-                        {prompt.icon}
-                      </div>
+                      {prompt.icon && <span aria-hidden className="text-muted-foreground">{prompt.icon}</span>}
                       <span>{prompt.title}</span>
                     </motion.button>
                   ))}
@@ -892,129 +908,114 @@ function TradingAssistantRedesigned({
                       className="mb-8"
                     >
                       {message.role === 'assistant' ? (
-                        <>
-                          <div className="group grid grid-cols-[32px_1fr] gap-3 items-start">
-                            <div className="w-8 h-8 flex items-center justify-center mt-0.5 shrink-0">
-                              <Logo size="sm" className="w-full h-full text-primary" />
-                            </div>
+                        <div className="group grid grid-cols-[24px_minmax(0,1fr)] items-start gap-3">
+                          <Logo size="sm" className="mt-1 size-6 text-primary" />
 
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm font-medium">BlokkLens AI</span>
-                                {(coinId || (message.sources && message.sources.length > 0)) && (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                    Live data
-                                  </span>
+                          <div className="min-w-0 space-y-3">
+                            {message.search?.status === 'searching' || message.sources?.length ? (
+                              <WebSearch
+                                status={message.search?.status}
+                                query={message.search?.query}
+                                sources={message.sources ?? []}
+                              />
+                            ) : message.search && !message.error ? (
+                              <p className="text-sm text-muted-foreground">
+                                No recent web results for this one.
+                              </p>
+                            ) : null}
+
+                            {isLoading && index === messages.length - 1 && !message.content && message.search?.status !== 'searching' && (
+                              <p role="status" className="py-1 text-sm font-medium">
+                                <span className="text-shimmer">
+                                  {message.status ?? (message.sources?.length ? `Reading ${message.sources.length} sources…` : 'Thinking…')}
+                                </span>
+                              </p>
+                            )}
+
+                            {message.content && <ChatMarkdown sources={message.sources}>{message.content}</ChatMarkdown>}
+
+                            {message.cards && <AssistantCards cards={message.cards} />}
+
+                            {message.error && (
+                              <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2.5">
+                                <p className="text-sm text-muted-foreground">{message.error}</p>
+                                {message.signedOut ? (
+                                  <Button asChild size="sm">
+                                    <Link href={loginHref(`/trading-assistant?q=${encodeURIComponent(messages[index - 1]?.content ?? '')}`)}>Sign in</Link>
+                                  </Button>
+                                ) : index === messages.length - 1 && (
+                                  <Button variant="outline" size="sm" onClick={() => retry(index)}>
+                                    <RotateCcw />
+                                    Try again
+                                  </Button>
                                 )}
                               </div>
+                            )}
 
-                              <div className="h-5 mt-1">
-                                {isLoading && index === messages.length - 1 && (
-                                  <div className="inline-flex items-center gap-2 text-muted-foreground">
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    <span className="text-xs">
-                                      {webSearchEnabled ? 'Checking live sources & thinking...' : 'Thinking...'}
-                                    </span>
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="prose prose-sm dark:prose-invert max-w-none mt-1 min-h-5">
-                                <ChatMarkdown>{message.content}</ChatMarkdown>
-                              </div>
-
-                              {message.sources && message.sources.length > 0 && (
-                                <div className="mt-3">
-                                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground mb-1.5">
-                                    <Globe2 className="w-3 h-3" />
-                                    Sources
-                                  </div>
-                                  <div className="flex flex-wrap gap-1.5">
-                                    {message.sources.map((source, sourceIndex) => (
-                                      <a
-                                        key={`${source.url}-${sourceIndex}`}
-                                        href={source.url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        title={source.snippet}
-                                        className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] hover:border-primary/40 hover:bg-muted transition-colors max-w-full"
-                                      >
-                                        <span className="font-semibold text-primary">[{sourceIndex + 1}]</span>
-                                        <span className="truncate max-w-[180px]">{source.title}</span>
-                                      </a>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-
-                              {!isLoading && index === messages.length - 1 && (
-                                <div className="flex flex-wrap gap-2 mt-4">
-                                  {getReplySuggestions(message.content).map((suggestion) => (
-                                    <button
-                                      key={suggestion}
-                                      type="button"
-                                      onClick={() => sendMessage(suggestion)}
-                                      className="text-xs px-3 py-1.5 rounded-full border border-border bg-muted/40 hover:bg-muted hover:border-primary/40 transition-colors"
-                                    >
-                                      {suggestion}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-
-                              <div className="flex items-center gap-2 mt-3 opacity-0 group-hover:opacity-100 transition-opacity">
+                            {message.content && !(isLoading && index === messages.length - 1) && (
+                              <div className={cn(
+                                "-ml-2 flex items-center gap-1 transition-opacity",
+                                index !== messages.length - 1 && "pointer-fine:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                              )}>
                                 <Button
                                   variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 rounded-lg"
+                                  size="icon-sm"
+                                  aria-label={copiedIndex === index ? 'Copied' : 'Copy answer'}
+                                  className="text-muted-foreground"
                                   onClick={() => handleCopy(message.content, index)}
                                 >
-                                  {copiedIndex === index ? (
-                                    <Check className="w-4 h-4 text-emerald-500" />
-                                  ) : (
-                                    <Copy className="w-4 h-4" />
-                                  )}
+                                  {copiedIndex === index ? <Check /> : <Copy />}
                                 </Button>
                                 <Button
                                   variant="ghost"
-                                  size="icon"
-                                  className={cn("h-8 w-8 rounded-lg", message.feedback === 'up' && "text-emerald-500")}
-                                  onClick={() => handleFeedback(message.id, 'up')}
+                                  size="icon-sm"
+                                  aria-label="Good answer"
+                                  aria-pressed={message.feedback === 'up'}
+                                  className={message.feedback === 'up' ? "text-foreground" : "text-muted-foreground"}
+                                  onClick={() => handleFeedback(message, 'up')}
                                 >
-                                  <ThumbsUp className="w-4 h-4" />
+                                  <ThumbsUp className={cn(message.feedback === 'up' && "fill-current")} />
                                 </Button>
                                 <Button
                                   variant="ghost"
-                                  size="icon"
-                                  className={cn("h-8 w-8 rounded-lg", message.feedback === 'down' && "text-rose-500")}
-                                  onClick={() => handleFeedback(message.id, 'down')}
+                                  size="icon-sm"
+                                  aria-label="Bad answer"
+                                  aria-pressed={message.feedback === 'down'}
+                                  className={message.feedback === 'down' ? "text-foreground" : "text-muted-foreground"}
+                                  onClick={() => handleFeedback(message, 'down')}
                                 >
-                                  <ThumbsDown className="w-4 h-4" />
+                                  <ThumbsDown className={cn(message.feedback === 'down' && "fill-current")} />
                                 </Button>
                               </div>
-                            </div>
+                            )}
+
+                            {message.suggestions && !isLoading && index === messages.length - 1 && (
+                              <div className="flex flex-col divide-y divide-border/60 border-t border-border/60">
+                                {message.suggestions.map((suggestion) => (
+                                  <button
+                                    key={suggestion}
+                                    type="button"
+                                    onClick={() => sendMessage(suggestion)}
+                                    className="group/next flex min-h-10 items-center justify-between gap-3 rounded-sm py-2 text-left text-sm text-foreground/85 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                                  >
+                                    {suggestion}
+                                    <Plus aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                           </div>
-                        </>
+                        </div>
                       ) : (
                         <div className="flex flex-col items-end">
-                          <div className="flex items-center gap-3 mb-3">
-                            <span className="text-sm font-medium">{session?.user?.name || 'You'}</span>
-                            <div className="w-8 h-8 flex items-center justify-center">
-                              <User className="w-4 h-4 text-primary" />
-                            </div>
-                          </div>
-                          
-                          <div className="bg-primary/5 border border-primary/20 rounded-2xl rounded-tr-sm px-5 py-3 max-w-[80%]">
-                            <p className="text-sm whitespace-pre-wrap leading-relaxed">{message.content}</p>
+                          <div className="max-w-[85%] rounded-2xl rounded-br-md bg-muted px-4 py-2.5">
+                            <p className="whitespace-pre-wrap text-sm leading-relaxed wrap-break-word">{message.content}</p>
                           </div>
                         </div>
                       )}
                     </motion.div>
                   ))}
                 </AnimatePresence>
-
-                <div ref={messagesEndRef} />
               </>
             )}
           </div>
@@ -1022,39 +1023,13 @@ function TradingAssistantRedesigned({
 
         {/* Input Area - Only show when there are messages */}
         {!showWelcome && (
-          <div className="p-4 bg-card border-t border-border">
-            <div className="max-w-4xl mx-auto">
-              <form onSubmit={handleFormSubmit}>
-                <div className="bg-muted/30 rounded-2xl border-2 border-dashed border-border p-3 hover:border-primary/50 transition-colors">
-                  <div className="flex items-center gap-3">
-                    <LiveSearchToggle
-                      enabled={webSearchEnabled}
-                      onToggle={() => setWebSearchEnabled(value => !value)}
-                    />
-                    <textarea
-                      ref={inputRef}
-                      value={inputValue}
-                      onChange={handleInputChange}
-                      onKeyDown={handleKeyDown}
-                      placeholder="Ask for a setup, trend read, or risk plan..."
-                      className="flex-1 bg-transparent placeholder:text-muted-foreground resize-none outline-none text-sm max-h-25"
-                      rows={1}
-                    />
-                    <button
-                      type="submit"
-                      disabled={!inputValue.trim() || isLoading}
-                      className="p-2 rounded-lg bg-primary hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed text-primary-foreground transition-all shrink-0"
-                    >
-                      <ArrowUp className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </div>
+          <div className="shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="mx-auto max-w-3xl">{composer}</div>
           </div>
         )}
       </div>
     </div>
+    </MotionConfig>
   );
 }
 

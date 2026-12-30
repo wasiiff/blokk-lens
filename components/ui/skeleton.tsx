@@ -27,18 +27,17 @@ function StatCardSkeleton() {
 
 function CoinCardSkeleton() {
   return (
-    <div className="glass-card-light border border-border rounded-xl p-5">
-      <div className="flex items-center gap-3 mb-3">
-        <Skeleton className="w-12 h-12 rounded-full" />
+    <div className="-mr-px -mb-px h-70 border border-border bg-card p-5">
+      <div className="flex items-center gap-3">
+        <Skeleton className="size-9 rounded-full" />
         <div className="flex-1">
-          <Skeleton className="h-4 w-24 mb-2" />
+          <Skeleton className="mb-2 h-4 w-24" />
           <Skeleton className="h-3 w-16" />
         </div>
       </div>
-      <div className="space-y-2">
-        <Skeleton className="h-6 w-32" />
-        <Skeleton className="h-4 w-20" />
-      </div>
+      <Skeleton className="mt-6 h-7 w-32" />
+      <Skeleton className="mt-6 h-14 w-full" />
+      <Skeleton className="mt-6 h-9 w-full" />
     </div>
   )
 }
@@ -66,158 +65,55 @@ function TableRowSkeleton() {
 
 function TrendingItemSkeleton() {
   return (
-    <div className="flex items-center gap-3 p-3 rounded-xl">
-      <Skeleton className="w-6 h-6 rounded-lg" />
-      <Skeleton className="w-8 h-8 rounded-full" />
+    <div className="flex h-17 items-center gap-3 border-b border-border">
+      <Skeleton className="size-8 rounded-full" />
       <div className="flex-1">
-        <Skeleton className="h-4 w-20 mb-1" />
-        <Skeleton className="h-3 w-12" />
+        <Skeleton className="mb-2 h-4 w-28" />
+        <Skeleton className="h-3 w-20" />
       </div>
+      <Skeleton className="h-6 w-16 rounded-[3px]" />
     </div>
   )
 }
 
 function CoinDetailSkeleton() {
-  return (
-    <div className="relative max-w-6xl mx-auto px-4 py-8">
-      {/* Back button skeleton */}
-      <div className="mb-6">
-        <Skeleton className="h-10 w-40 rounded-lg" />
+  const card = "border border-border bg-card p-5 sm:p-6"
+  const rows = (count: number) =>
+    Array.from({ length: count }, (_, i) => (
+      <div key={i} className="flex justify-between">
+        <Skeleton className="h-5 w-28" />
+        <Skeleton className="h-5 w-20" />
       </div>
+    ))
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main content - left side */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Main info card */}
-          <div className="glass-card-light border border-border rounded-xl overflow-hidden">
-            <div className="p-6 border-b border-border">
-              <div className="flex items-start gap-4">
-                <Skeleton className="w-16 h-16 rounded-full shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <Skeleton className="h-8 w-48 mb-2" />
-                  <Skeleton className="h-4 w-24" />
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Skeleton className="h-8 w-20 rounded-full" />
-                  <Skeleton className="h-10 w-10 rounded-full" />
-                  <Skeleton className="h-10 w-10 rounded-full" />
-                </div>
-              </div>
-            </div>
-
-            <div className="p-6 space-y-6">
-              {/* Price section */}
-              <div>
-                <div className="flex items-baseline gap-3 mb-2">
-                  <Skeleton className="h-10 w-48" />
-                  <Skeleton className="h-7 w-24 rounded-md" />
-                </div>
-                <Skeleton className="h-4 w-20" />
-              </div>
-
-              {/* Stats grid */}
-              <div className="grid grid-cols-2 gap-4 pt-4 border-t border-border">
-                <div>
-                  <Skeleton className="h-4 w-24 mb-2" />
-                  <Skeleton className="h-6 w-32" />
-                </div>
-                <div>
-                  <Skeleton className="h-4 w-32 mb-2" />
-                  <Skeleton className="h-6 w-28" />
-                </div>
-                <div>
-                  <Skeleton className="h-4 w-24 mb-2" />
-                  <Skeleton className="h-6 w-28" />
-                </div>
-              </div>
-            </div>
+  return (
+    <div role="status" aria-label="Loading coin" className="w-full pb-12 pt-24 sm:pt-28">
+      <Skeleton className="h-5 w-32" />
+      <div className="mt-4 flex items-center gap-3 sm:gap-4">
+        <Skeleton className="size-12 shrink-0 rounded-full sm:size-14" />
+        <div className="flex-1 space-y-2">
+          <Skeleton className="h-8 w-40" />
+          <Skeleton className="h-4 w-24" />
+        </div>
+        <Skeleton className="h-10 w-10 sm:w-24" />
+        <Skeleton className="h-10 w-10 sm:w-24" />
+      </div>
+      <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5">
+        <div className="space-y-4 lg:space-y-5">
+          <div className={card}>
+            <Skeleton className="h-10 w-56 sm:h-12" />
+            <Skeleton className="mt-3 h-5 w-44" />
+            <Skeleton className="mt-5 h-[280px] w-full rounded-lg sm:h-[340px]" />
+            <Skeleton className="mt-5 h-24 w-full" />
           </div>
-
-          {/* Chart card */}
-          <div className="glass-card-light border border-border rounded-xl overflow-hidden">
-            <div className="p-6 border-b border-border">
-              <Skeleton className="h-6 w-32" />
-            </div>
-            <div className="p-6">
-              <div className="space-y-4">
-                {/* Chart skeleton */}
-                <div className="h-[300px] flex items-end gap-2">
-                  {[65, 70, 55, 80, 75, 60, 85, 90, 70, 65, 75, 80, 70, 60, 55, 65, 75, 85, 80, 70, 65, 75, 70, 80, 85, 75, 70, 65, 60, 70].map((height, i) => (
-                    <Skeleton 
-                      key={i} 
-                      className="flex-1 rounded-t-sm" 
-                      style={{ height: `${height}%` }}
-                    />
-                  ))}
-                </div>
-                {/* Chart controls */}
-                <div className="flex items-center justify-between pt-4 border-t border-border">
-                  <div className="flex gap-2">
-                    <Skeleton className="h-8 w-12 rounded-md" />
-                    <Skeleton className="h-8 w-12 rounded-md" />
-                    <Skeleton className="h-8 w-12 rounded-md" />
-                    <Skeleton className="h-8 w-12 rounded-md" />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Description card */}
-          <div className="glass-card-light border border-border rounded-xl overflow-hidden">
-            <div className="p-6 border-b border-border">
-              <Skeleton className="h-6 w-40" />
-            </div>
-            <div className="p-6">
-              <div className="space-y-3">
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-11/12" />
-                <Skeleton className="h-4 w-4/5" />
-              </div>
-            </div>
+          <div className={card}>
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="mt-4 h-12 w-full rounded-xl" />
           </div>
         </div>
-
-        {/* Sidebar - right side */}
-        <div className="space-y-6">
-          {/* Links card */}
-          <div className="glass-card-light border border-border rounded-xl overflow-hidden">
-            <div className="p-6 border-b border-border">
-              <Skeleton className="h-6 w-20" />
-            </div>
-            <div className="p-6 space-y-2">
-              <div className="flex items-center justify-between p-3 rounded-lg bg-muted/20">
-                <Skeleton className="h-4 w-16" />
-                <Skeleton className="h-4 w-4" />
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-lg bg-muted/20">
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className="h-4 w-4" />
-              </div>
-            </div>
-          </div>
-
-          {/* Market stats card */}
-          <div className="glass-card-light border border-border rounded-xl overflow-hidden">
-            <div className="p-6 border-b border-border">
-              <Skeleton className="h-6 w-28" />
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="flex justify-between items-center">
-                <Skeleton className="h-4 w-16" />
-                <Skeleton className="h-4 w-24" />
-              </div>
-              <div className="flex justify-between items-center">
-                <Skeleton className="h-4 w-16" />
-                <Skeleton className="h-4 w-24" />
-              </div>
-              <div className="flex justify-between items-center">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-4 w-28" />
-              </div>
-            </div>
-          </div>
+        <div className="space-y-4 lg:space-y-5">
+          <div className={`${card} space-y-3`}>{rows(8)}</div>
+          <div className={`${card} space-y-3`}>{rows(4)}</div>
         </div>
       </div>
     </div>

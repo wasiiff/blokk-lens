@@ -1,10 +1,15 @@
 import mongoose, { Schema, Document } from 'mongoose';
+import type { AssistantCard } from '@/lib/assistant-cards';
 
 export interface IChatMessage {
+  /** The id the browser knows this message by. */
+  messageId?: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: Date;
+  feedback?: 'up' | 'down' | null;
   metadata?: {
+    cards?: AssistantCard[];
     coinId?: string;
     coinSymbol?: string;
     priceAtTime?: number;
@@ -14,6 +19,8 @@ export interface IChatMessage {
       url: string;
       snippet: string;
       publishedDate?: string;
+      favicon?: string;
+      image?: string;
     }[];
   };
 }
@@ -28,10 +35,15 @@ export interface IChatHistory extends Document {
 }
 
 const ChatMessageSchema = new Schema<IChatMessage>({
+  messageId: String,
   role: { type: String, required: true, enum: ['user', 'assistant', 'system'] },
-  content: { type: String, required: true },
+  // An answer can be cards alone.
+  content: { type: String, default: '' },
   timestamp: { type: Date, default: Date.now },
+  feedback: { type: String, enum: ['up', 'down', null] },
   metadata: {
+    // Checked with assistantCardSchema before saving.
+    cards: { type: [Schema.Types.Mixed], default: undefined },
     coinId: String,
     coinSymbol: String,
     priceAtTime: Number,
@@ -41,6 +53,8 @@ const ChatMessageSchema = new Schema<IChatMessage>({
       url: String,
       snippet: String,
       publishedDate: String,
+      favicon: String,
+      image: String,
     }],
   },
 }, { _id: true }); // Ensure each message gets an _id

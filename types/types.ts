@@ -15,6 +15,8 @@ export interface MarketCoin {
     price_change_percentage_24h?: number;
     circulating_supply?: number;
     total_supply?: number | null;
+    /** Prices over the last 7 days, oldest first. */
+    sparkline?: number[];
 }
 
 export interface TrendingItem {
@@ -26,6 +28,7 @@ export interface TrendingItem {
     thumb?: string;
     large?: string;
     score?: number;
+    data?: { price?: number; price_change_percentage_24h?: Record<string, number> };
 }
 
 export interface TrendingResponse {
@@ -49,6 +52,8 @@ export interface CoinDetails {
         market_cap_change_percentage_24h?: number;
         circulating_supply?: number;
         total_supply?: number | null;
+        max_supply?: number | null;
+        last_updated?: string;
         fully_diluted_valuation?: Record<string, number>;
         market_cap_rank?: number | null;
         high_24h?: Record<string, number>;
@@ -63,6 +68,7 @@ export interface CoinDetails {
         blockchain_site?: string[];
         [key: string]: any;
     };
+    source?: "coingecko" | "binance" | "cache";
 }
 
 export interface Favorite {

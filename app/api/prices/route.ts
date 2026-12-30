@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCoinPrices } from "@/services/crypto-service"
+import { coinIdSchema } from "@/lib/validators/coin"
 
 // Global price cache - shared across all requests
 const globalPriceCache = new Map<string, { price: number; timestamp: number; source: string }>()
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
     
     const coinIds = ids.split(',').map(id => id.trim()).filter(Boolean)
     
-    if (coinIds.length === 0) {
+    if (coinIds.length === 0 || coinIds.length > 100 || !coinIds.every((id) => coinIdSchema.safeParse(id).success)) {
       return NextResponse.json(
         { error: "No valid coin IDs provided" },
         { status: 400 }
@@ -139,10 +140,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error("[Prices API] Unexpected error:", error)
     return NextResponse.json(
-      { 
-        error: "Failed to fetch prices",
-        details: error instanceof Error ? error.message : String(error)
-      },
+      { error: "Failed to fetch prices" },
       { status: 500 }
     )
   }

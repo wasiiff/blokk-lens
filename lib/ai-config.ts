@@ -217,7 +217,7 @@ export function getAIModel(modelName?: string, options?: {
       ),
       wrapStream: ({ params }) => withBackup(
         params.abortSignal,
-        (abortSignal) => primary.doStream({ ...params, abortSignal }),
+        async (abortSignal) => failOnEarlyError(await primary.doStream({ ...params, abortSignal })),
         () => backup.doStream(params),
       ),
     },
@@ -225,6 +225,39 @@ export function getAIModel(modelName?: string, options?: {
 }
 
 const PRIMARY_TIMEOUT_MS = 20_000;
+
+/**
+ * Gemini can report "high demand" inside a stream that opened fine. Read up to the first
+ * real part and throw if it is an error, so the backup still gets its turn.
+ */
+async function failOnEarlyError<P extends { type: string }, R extends { stream: ReadableStream<P> }>(result: R): Promise<R> {
+  const reader = result.stream.getReader();
+  const held: P[] = [];
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value.type === 'error') {
+      reader.cancel().catch(() => {});
+      throw (value as P & { error?: unknown }).error;
+    }
+    held.push(value);
+    if (value.type !== 'stream-start' && value.type !== 'response-metadata' && value.type !== 'raw') break;
+  }
+
+  return {
+    ...result,
+    stream: new ReadableStream<P>({
+      async pull(controller) {
+        const part = held.shift();
+        if (part) return controller.enqueue(part);
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      },
+      cancel: (reason) => reader.cancel(reason),
+    }),
+  };
+}
 
 /**
  * Run the primary call, and the backup if it fails or doesn't respond in time.

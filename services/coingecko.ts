@@ -84,13 +84,22 @@ export async function getMarketCoins({
     vs_currency = "usd",
     page = 1,
     per_page = 20,
+    ids,
+    sparkline = false,
+    changes,
 }: {
     vs_currency?: string;
     page?: number;
     per_page?: number;
+    /** Only these coins, when set. */
+    ids?: string[];
+    /** Add hourly prices for the last 7 days. */
+    sparkline?: boolean;
+    /** Extra change columns, like "7d,30d". */
+    changes?: string;
 }) {
     return fetcher(
-        `${ACTIVE_BASE_URL}/coins/markets?vs_currency=${vs_currency}&order=market_cap_desc&per_page=${per_page}&page=${page}&sparkline=false`
+        `${ACTIVE_BASE_URL}/coins/markets?vs_currency=${vs_currency}&order=market_cap_desc&per_page=${per_page}&page=${page}&sparkline=${sparkline}${changes ? `&price_change_percentage=${changes}` : ""}${ids ? `&ids=${ids.map(encodeURIComponent).join(",")}` : ""}`
     );
 }
 
@@ -100,7 +109,7 @@ export async function getGlobalData() {
 
 export async function getCoinDetails(id: string) {
     return fetcher(
-        `${ACTIVE_BASE_URL}/coins/${id}?localization=false&tickers=false&market_data=true`
+        `${ACTIVE_BASE_URL}/coins/${encodeURIComponent(id)}?localization=false&tickers=false&market_data=true`
     );
 }
 
@@ -115,7 +124,7 @@ export async function getCoinMarketChart(
     days: number | string = 30
 ) {
     return fetcher(
-        `${ACTIVE_BASE_URL}/coins/${id}/market_chart?vs_currency=${vs_currency}&days=${days}`
+        `${ACTIVE_BASE_URL}/coins/${encodeURIComponent(id)}/market_chart?vs_currency=${vs_currency}&days=${days}`
     );
 }
 
@@ -126,6 +135,6 @@ export async function getCoinOHLC(
     days: number = 30
 ) {
     return fetcher(
-        `${ACTIVE_BASE_URL}/coins/${id}/ohlc?vs_currency=${vs_currency}&days=${days}`
+        `${ACTIVE_BASE_URL}/coins/${encodeURIComponent(id)}/ohlc?vs_currency=${vs_currency}&days=${days}`
     );
 }

@@ -5,10 +5,15 @@ import { memo, useMemo } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import remarkBreaks from "remark-breaks"
+import { findAndReplace } from "mdast-util-find-and-replace"
+import { Citation } from "@/components/ui/citation"
+import type { WebSource } from "@/lib/assistant-stream"
 
 export type ChatMarkdownProps = {
   children: string
   className?: string
+  /** Web sources in the order the answer cites them as [1], [2]. */
+  sources?: WebSource[]
 }
 
 type MarkdownComponentProps = {
@@ -17,6 +22,23 @@ type MarkdownComponentProps = {
   href?: string
   node?: any
   [key: string]: any
+}
+
+const CITE_PREFIX = "#cite-"
+
+// Turns each run of markers ("[1]", "[1][3]", "[1, 3]") into one link the renderer
+// swaps for a chip. Works on text nodes, so code is untouched; unknown numbers stay as text.
+function remarkCitations({ count }: { count: number }) {
+  return (tree: Parameters<typeof findAndReplace>[0]) => {
+    findAndReplace(tree, [
+      /\[\d{1,2}(?:,\s*\d{1,2})*\](?:\s*\[\d{1,2}(?:,\s*\d{1,2})*\])*/g,
+      (match: string) => {
+        const cited = [...new Set(match.match(/\d+/g)?.map(Number))].filter((n) => n >= 1 && n <= count)
+        if (cited.length === 0) return false
+        return { type: "link", url: CITE_PREFIX + cited.join("-"), children: [{ type: "text", value: match }] }
+      },
+    ])
+  }
 }
 
 const MARKDOWN_COMPONENTS = {
@@ -223,14 +245,30 @@ const MARKDOWN_COMPONENTS = {
   ),
 }
 
-function ChatMarkdown({ children, className }: ChatMarkdownProps) {
+function ChatMarkdown({ children, className, sources }: ChatMarkdownProps) {
   const content = useMemo(() => children || "", [children])
+  const components = useMemo(() => {
+    if (!sources?.length) return MARKDOWN_COMPONENTS
+    return {
+      ...MARKDOWN_COMPONENTS,
+      a: (props: MarkdownComponentProps) =>
+        props.href?.startsWith(CITE_PREFIX) ? (
+          <Citation
+            sources={props.href.slice(CITE_PREFIX.length).split("-").map((n) => sources[Number(n) - 1]).filter(Boolean)}
+          />
+        ) : (
+          MARKDOWN_COMPONENTS.a(props)
+        ),
+    }
+  }, [sources])
 
   return (
     <div className={cn("prose prose-sm dark:prose-invert max-w-none", className)}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkBreaks]}
-        components={MARKDOWN_COMPONENTS as any}
+        remarkPlugins={[remarkGfm, remarkBreaks, [remarkCitations, { count: sources?.length ?? 0 }]]}
+        components={components as any}
+        // An image URL written by the model could send chat text to another site.
+        disallowedElements={["img"]}
       >
         {content}
       </ReactMarkdown>

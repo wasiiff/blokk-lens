@@ -12,6 +12,7 @@ A comprehensive cryptocurrency tracking and portfolio management platform built 
 - **Trending & Popular Coins**: Discover what's hot in the crypto market
 - **Advanced Search**: Fast, virtualized coin search with real-time filtering
 - **Detailed Coin Pages**: Comprehensive coin information with interactive price charts and live market statistics
+- **Coin Comparison**: Up to four coins on one chart and in one table
 - **Crypto Converter**: Convert between cryptocurrencies with real-time exchange rates
 
 ### Portfolio & Wallet
@@ -19,16 +20,20 @@ A comprehensive cryptocurrency tracking and portfolio management platform built 
   - Ethereum, Polygon, BNB Chain, Arbitrum, Optimism, Base, Avalanche, Fantom
 - **Wallet Integration**: Connect via RainbowKit with support for major wallet providers
 - **Real-time Balance Tracking**: Automatic detection of native tokens and popular ERC-20 tokens
+- **History & Profit**: Daily portfolio value and profit since buying, saved to your account
 - **Portfolio Analytics**: Total value calculation, asset distribution, and performance metrics
 
 ### AI Trading Assistant
 - **Multi-Provider AI**: Use OpenRouter (env toggle), Vercel AI Gateway, Google Gemini, or direct OpenAI
 - **Technical Analysis**: Automated technical indicators (RSI, MACD, SMA) and market trend analysis
+- **Live Data Tools**: The AI looks up prices, indicators, news, backtests, your watchlist and your wallet by itself
+- **Cards in Answers**: Price charts, comparison tables and trade setups
+- **Trade Journal**: Save a setup and see whether it reached its target or its stop
 - **Backtesting**: Test trading strategies with historical data
 - **Draggable & Resizable UI**: Modern floating assistant with minimization support
 - **Session Continuity**: Seamlessly transition between the floating window and full-screen chat
 - **Chat History**: Persistent conversation history for continuous learning
-- **Smart Chat UX**: Streaming-safe session isolation, immediate loader placeholder, and one-click follow-up suggestions
+- **Smart Chat UX**: Streaming-safe session isolation, immediate loader placeholder, and follow-up questions written for each answer
 - **Market Predictions**: AI-driven price predictions and trading recommendations
 - **Real-time Integration**: AI responses based on current market data and technical indicators
 
@@ -158,7 +163,6 @@ blokk-lens/
 │   ├── api/                      # API Routes
 │   │   ├── auth/                 # Authentication endpoints
 │   │   │   ├── register/         # User registration
-│   │   │   ├── wallet/           # Wallet authentication
 │   │   │   └── [...nextauth]/    # NextAuth configuration
 │   │   ├── chat-history/         # AI chat history
 │   │   ├── coins/                # Cryptocurrency data endpoints
@@ -345,8 +349,9 @@ blokk-lens/
 - **Multiple Auth Methods**: Email/password and wallet-based authentication
 - **Secure Password Hashing**: bcrypt encryption for user passwords
 - **JWT Sessions**: Secure session management with NextAuth.js
-- **Wallet Signatures**: Cryptographic signature verification for wallet login
-- **Protected Routes**: Middleware-based route protection
+- **Wallet Signatures**: Sign-In with Ethereum. The server checks the signature, site, age and one-time token
+- **Protected Routes**: The AI assistant page and the APIs for chats, favorites and backtests need a session
+- **Rate Limits**: Sign-in, sign-up, the assistant, backtests and portfolio reads are limited, counted in MongoDB
 
 ### User Experience
 - **Favorites System**: Save and quickly access your favorite coins
@@ -365,7 +370,6 @@ blokk-lens/
 
 ### Authentication
 - `POST /api/auth/register` - User registration
-- `POST /api/auth/wallet` - Wallet-based authentication
 - `GET/POST /api/auth/[...nextauth]` - NextAuth endpoints
 
 ### Cryptocurrency Data
@@ -393,7 +397,7 @@ blokk-lens/
 - `DELETE /api/favorites` - Remove coin from favorites
 
 ### AI Trading Assistant
-- `POST /api/trading-assistant` - AI-powered trading analysis and chat
+- `POST /api/trading-assistant` - AI-powered trading analysis and chat (needs a session)
   - Streaming responses
   - Technical analysis integration
   - Market data integration
@@ -411,7 +415,7 @@ blokk-lens/
 
 ### Utilities
 - `GET /api/prices` - Fetch real-time prices for multiple coins
-- `POST /api/validate-api-key` - Validate CoinGecko API key
+- `/api/validate-api-key` - Validate CoinGecko API key (needs a session)
 
 ## Performance Optimizations ⚡
 
