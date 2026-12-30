@@ -64,6 +64,11 @@ export const fetchMarketStats = () =>
     timestamp: number;
   }>("/api/coins/stats");
 
+export const fetchRate = (from: string, to: string) =>
+  api<{ rate: number; fromPrice: number; toPrice: number }>(
+    `/api/convert?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+  );
+
 /* ======================
    FAVORITES
 ====================== */

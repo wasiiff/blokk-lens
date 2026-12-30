@@ -24,6 +24,11 @@ export function formatCompact(value: Maybe, currency = false): string {
   });
 }
 
+/** A coin amount: 2 decimals from 1,000, up to 6 above 1, six significant digits below it. */
+export function formatAmount(value: number): string {
+  return value.toLocaleString('en-US', value >= 1 ? { maximumFractionDigits: value >= 1000 ? 2 : 6 } : { maximumSignificantDigits: 6 });
+}
+
 /** Two decimals, as shown, so a change of 0.001% counts as no change. */
 export const roundPercent = (value: number) => Math.round(value * 100) / 100 || 0;
 
