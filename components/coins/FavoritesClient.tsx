@@ -12,7 +12,7 @@ import { fetchFavorites } from "@/services/queries"
 import CoinCard from "./CoinCard"
 import { COIN_GRID } from "./MarketOverview"
 
-function Notice({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+export function Notice({ title, text, children }: { title: string; text: string; children: ReactNode }) {
   return (
     <div className="border border-border bg-card px-6 py-16 text-center">
       <h2 className="text-xl font-semibold">{title}</h2>

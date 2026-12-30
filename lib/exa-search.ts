@@ -10,38 +10,6 @@ const DEFAULT_RESULTS = 8;
 const SNIPPET_LENGTH = 320;
 const SEARCH_TIMEOUT_MS = 6000;
 
-// Queries that genuinely benefit from up-to-the-minute context. Generic words like
-// "current" are intentionally excluded so ordinary chart requests don't spend credits.
-const FRESHNESS_KEYWORDS = [
-  'latest', 'news', 'recent', 'today', 'yesterday', 'this week', 'these days',
-  'happening', 'update', 'why is', 'why did', 'what happened', 'regulation',
-  'regulator', 'sec', 'etf', 'earnings', 'halving', 'upgrade', 'hack', 'exploit',
-  'whale', 'liquidation', 'announcement', 'announced', 'roadmap', 'airdrop',
-  'listing', 'delisting', 'partnership', 'lawsuit', 'approval', '2026',
-  'current price', 'price trend', 'right now', 'current market',
-];
-
-export function needsWebSearch(message: string): boolean {
-  const normalized = message.toLowerCase();
-  return FRESHNESS_KEYWORDS.some((keyword) => normalized.includes(keyword));
-}
-
-export function buildSearchQuery(message: string, coinName?: string): string {
-  const base = message.trim().slice(0, 240);
-  return coinName && !base.toLowerCase().includes(coinName.toLowerCase())
-    ? `${base} ${coinName}`
-    : base;
-}
-
-export function formatWebContext(sources: WebSource[]): string {
-  return sources
-    .map((source, index) => {
-      const date = source.publishedDate ? ` (published ${source.publishedDate})` : '';
-      return `[${index + 1}] **${source.title}**${date}\n    ${source.url}\n    ${source.snippet}`;
-    })
-    .join('\n');
-}
-
 function truncate(value: unknown, maxLength: number): string {
   if (typeof value !== 'string') return '';
   const clean = value.replace(/\s+/g, ' ').trim();

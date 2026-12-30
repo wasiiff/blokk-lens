@@ -7,8 +7,7 @@ import dbConnect from '@/lib/db';
 import { withinLimit } from '@/lib/rate-limit';
 import { coinIdSchema } from '@/lib/validators/coin';
 import BacktestResult from '@/models/BacktestResult';
-import { runBacktest, WARM_UP } from '@/services/backtest';
-import { getCoinMarketChart } from '@/services/crypto-service';
+import { backtestCoin } from '@/services/backtest';
 
 const requestSchema = z.object({
   coinId: coinIdSchema,
@@ -57,20 +56,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'You have run 30 backtests this hour. Try again later.' }, { status: 429 });
     }
 
-    // Over 90 days both providers send daily prices. The extra days warm the indicators up,
-    // except on the 1-year range, where 365 days is all the free data plan allows.
-    const chart = await getCoinMarketChart(coinId, 'usd', Math.min(365, Math.max(91, days + WARM_UP)));
-    const points = (chart?.prices ?? []) as [number, number][];
-    if (points.length <= WARM_UP) {
+    const backtest = await backtestCoin(coinId, days, { initialCapital, minConfidence: strategyParams.minConfidence });
+    if (!backtest) {
       return NextResponse.json({ error: 'This coin has too little price history to backtest.' }, { status: 400 });
     }
-
-    const start = Math.max(WARM_UP, points.length - days);
-    const { trades, ...summary } = runBacktest(points.map(([, price]) => price), {
-      initialCapital,
-      minConfidence: strategyParams.minConfidence,
-      start,
-    });
+    const { trades, points, start, ...summary } = backtest;
 
     const result = await BacktestResult.create({
       userId: session.user.id,

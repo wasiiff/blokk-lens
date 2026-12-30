@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { format } from 'date-fns';
@@ -34,10 +34,22 @@ const axisPrice = (value: number) =>
     ? value.toLocaleString('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 2, minimumFractionDigits: 0 })
     : formatPrice(value);
 
-/** Price history with optional moving averages. `children` is the price headline above the plot. */
-export default function PriceChart({ coinId, children }: { coinId: string; children?: ReactNode }) {
-  const [days, setDays] = useState<Period>(30);
+interface PriceChartProps {
+  coinId: string;
+  /** The headline above the plot. */
+  children?: ReactNode;
+  defaultDays?: Period;
+  /** Only the plot and its range, without averages and signals. */
+  compact?: boolean;
+}
+
+/** Price history with optional moving averages. */
+export default function PriceChart({ coinId, children, defaultDays = 30, compact = false }: PriceChartProps) {
+  const [days, setDays] = useState<Period>(defaultDays);
+  // Unique, because a fill can't be borrowed from another chart that is hidden.
+  const fillId = useId();
   const [shown, setShown] = useState({ sma20: false, sma50: false });
+  const height = compact ? 'h-[200px]' : CHART_HEIGHT;
   const period = PERIODS.find((p) => p.days === days)!;
 
   const { data, isError, isFetching, isPlaceholderData, refetch } = useQuery({
@@ -98,12 +110,12 @@ export default function PriceChart({ coinId, children }: { coinId: string; child
             role="img"
             aria-label={summary}
             aria-busy={isPlaceholderData && isFetching}
-            className={cn('transition-opacity duration-200', CHART_HEIGHT, isPlaceholderData && 'opacity-50')}
+            className={cn('transition-opacity duration-200', height, isPlaceholderData && 'opacity-50')}
           >
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={points} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} accessibilityLayer={false}>
                 <defs>
-                  <linearGradient id="price-fill" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="var(--series-price)" stopOpacity={0.22} />
                     <stop offset="100%" stopColor="var(--series-price)" stopOpacity={0} />
                   </linearGradient>
@@ -158,7 +170,7 @@ export default function PriceChart({ coinId, children }: { coinId: string; child
                   dataKey="price"
                   stroke="var(--series-price)"
                   strokeWidth={2}
-                  fill="url(#price-fill)"
+                  fill={`url(#${fillId})`}
                   activeDot={{ r: 4, stroke: 'var(--card)', strokeWidth: 2 }}
                   isAnimationActive={false}
                 />
@@ -169,18 +181,18 @@ export default function PriceChart({ coinId, children }: { coinId: string; child
             </ResponsiveContainer>
           </figure>
         ) : isError ? (
-          <div role="alert" className={cn('flex flex-col items-center justify-center gap-3 rounded-lg bg-muted/40 px-6 text-center', CHART_HEIGHT)}>
+          <div role="alert" className={cn('flex flex-col items-center justify-center gap-3 rounded-lg bg-muted/40 px-6 text-center', height)}>
             <p className="text-sm text-muted-foreground">Price history didn&apos;t load. The data provider may be busy.</p>
             <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
               {isFetching ? 'Trying again…' : 'Try again'}
             </Button>
           </div>
         ) : (
-          <div role="status" aria-label="Loading price history" className={cn('rounded-lg bg-muted/40 motion-safe:animate-pulse', CHART_HEIGHT)} />
+          <div role="status" aria-label="Loading price history" className={cn('rounded-lg bg-muted/40 motion-safe:animate-pulse', height)} />
         )}
       </div>
 
-      <div className="-ml-3 mt-3 flex flex-wrap items-center gap-1">
+      {!compact && <div className="-ml-3 mt-3 flex flex-wrap items-center gap-1">
         {AVERAGES.map((a) => (
           <button
             key={a.key}
@@ -197,7 +209,7 @@ export default function PriceChart({ coinId, children }: { coinId: string; child
             {a.label}
           </button>
         ))}
-      </div>
+      </div>}
 
       {isError && points.length > 0 && (
         <p role="alert" className="mt-3 text-sm text-muted-foreground">
@@ -206,7 +218,7 @@ export default function PriceChart({ coinId, children }: { coinId: string; child
         </p>
       )}
 
-      {indicators && last !== undefined && (
+      {!compact && indicators && last !== undefined && (
         <section aria-label={`Technical signals over ${period.name.toLowerCase()}`} className="mt-5 border-t border-border/60 pt-5">
           <h2 className="text-sm font-medium text-muted-foreground">Technical signals, {period.name.toLowerCase()}</h2>
           <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">

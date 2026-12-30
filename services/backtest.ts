@@ -1,3 +1,4 @@
+import { getCoinMarketChart } from "./crypto-service";
 import { TradingAnalyzer } from "./trading-analysis";
 
 /** Days of prices the slowest indicator (SMA 50) needs before a signal means anything. */
@@ -76,4 +77,17 @@ export function runBacktest(
     sharpeRatio: deviation > 0 ? average / deviation : undefined,
     trades,
   };
+}
+
+/** Backtests the last `days` days of a coin. Null when it has too little price history. */
+export async function backtestCoin(coinId: string, days: number, options: { initialCapital: number; minConfidence: number }) {
+  // Over 90 days both providers send daily prices. The extra days warm the indicators up,
+  // except on the 1-year range, where 365 days is all the free data plan allows.
+  const chart = await getCoinMarketChart(coinId, "usd", Math.min(365, Math.max(91, days + WARM_UP)));
+  const points = (chart?.prices ?? []) as [number, number][];
+  if (points.length <= WARM_UP) return null;
+
+  const start = Math.max(WARM_UP, points.length - days);
+  const result = runBacktest(points.map(([, price]) => price), { ...options, start });
+  return { ...result, points, start };
 }

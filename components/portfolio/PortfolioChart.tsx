@@ -2,15 +2,12 @@
 
 import BlockMap from "@/components/coins/BlockMap"
 import { formatPercent } from "@/lib/format"
+import { byCoin } from "@/lib/portfolio"
 import { usd, type Holding } from "./types"
 
 /** Every coin in the wallet drawn to scale, added up across networks. */
 export default function PortfolioChart({ balances, totalValue }: { balances: Holding[]; totalValue: number }) {
-  const coins = new Map<string, Holding>()
-  for (const holding of balances) {
-    const seen = coins.get(holding.coingeckoId)
-    coins.set(holding.coingeckoId, seen ? { ...seen, value: seen.value + holding.value } : holding)
-  }
+  const coins = new Map(byCoin(balances).map((coin) => [coin.coingeckoId, coin]))
 
   return (
     <BlockMap

@@ -11,6 +11,7 @@ import PortfolioChart from "./PortfolioChart"
 import PortfolioHeader from "./PortfolioHeader"
 import PortfolioLoading from "./PortfolioLoading"
 import PortfolioStats from "./PortfolioStats"
+import PortfolioTracking from "./PortfolioTracking"
 import WalletConnectPrompt from "./WalletConnectPrompt"
 import type { Portfolio } from "./types"
 
@@ -74,6 +75,7 @@ export default function PortfolioClient() {
             <PortfolioAssetsList balances={balances} walletAddress={walletAddress} />
             <PortfolioStats balances={balances} totalValue={totalValue} />
           </div>
+          <PortfolioTracking balances={balances} walletAddress={walletAddress} updatedAt={portfolio.timestamp} />
         </>
       )}
     </div>

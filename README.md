@@ -12,6 +12,7 @@ A comprehensive cryptocurrency tracking and portfolio management platform built 
 - **Trending & Popular Coins**: Discover what's hot in the crypto market
 - **Advanced Search**: Fast, virtualized coin search with real-time filtering
 - **Detailed Coin Pages**: Comprehensive coin information with interactive price charts and live market statistics
+- **Coin Comparison**: Up to four coins on one chart and in one table
 - **Crypto Converter**: Convert between cryptocurrencies with real-time exchange rates
 
 ### Portfolio & Wallet
@@ -19,16 +20,20 @@ A comprehensive cryptocurrency tracking and portfolio management platform built 
   - Ethereum, Polygon, BNB Chain, Arbitrum, Optimism, Base, Avalanche, Fantom
 - **Wallet Integration**: Connect via RainbowKit with support for major wallet providers
 - **Real-time Balance Tracking**: Automatic detection of native tokens and popular ERC-20 tokens
+- **History & Profit**: Daily portfolio value and profit since buying, saved to your account
 - **Portfolio Analytics**: Total value calculation, asset distribution, and performance metrics
 
 ### AI Trading Assistant
 - **Multi-Provider AI**: Use OpenRouter (env toggle), Vercel AI Gateway, Google Gemini, or direct OpenAI
 - **Technical Analysis**: Automated technical indicators (RSI, MACD, SMA) and market trend analysis
+- **Live Data Tools**: The AI looks up prices, indicators, news, backtests, your watchlist and your wallet by itself
+- **Cards in Answers**: Price charts, comparison tables and trade setups
+- **Trade Journal**: Save a setup and see whether it reached its target or its stop
 - **Backtesting**: Test trading strategies with historical data
 - **Draggable & Resizable UI**: Modern floating assistant with minimization support
 - **Session Continuity**: Seamlessly transition between the floating window and full-screen chat
 - **Chat History**: Persistent conversation history for continuous learning
-- **Smart Chat UX**: Streaming-safe session isolation, immediate loader placeholder, and one-click follow-up suggestions
+- **Smart Chat UX**: Streaming-safe session isolation, immediate loader placeholder, and follow-up questions written for each answer
 - **Market Predictions**: AI-driven price predictions and trading recommendations
 - **Real-time Integration**: AI responses based on current market data and technical indicators
 

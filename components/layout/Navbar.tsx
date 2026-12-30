@@ -13,10 +13,12 @@ import GetStartedDropdown from "./GetStartedDropdown"
 
 const LINKS = [
   { label: "Markets", href: "/" },
+  { label: "Compare", href: "/compare" },
   { label: "Convert", href: "/convert" },
   { label: "Portfolio", href: "/portfolio" },
   { label: "Watchlist", href: "/favorites" },
   { label: "AI assistant", href: "/trading-assistant" },
+  { label: "Journal", href: "/journal" },
   { label: "About", href: "/about" },
 ]
 

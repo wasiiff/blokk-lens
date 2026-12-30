@@ -11,10 +11,12 @@ export const metadata = {
 const TOOLS = [
   { name: "Markets", href: "/", text: "Up to 10,000 coins with price, 24-hour change and a 7-day line, plus a map of the largest drawn to scale." },
   { name: "Coin pages", href: "/coins/bitcoin", text: "Price charts, supply, past performance and a backtest for a single coin." },
+  { name: "Compare", href: "/compare", text: "Up to four coins on one chart, with their figures side by side." },
   { name: "Convert", href: "/convert", text: "What one coin is worth in any other at the current market rate." },
-  { name: "Portfolio", href: "/portfolio", text: "What a connected wallet holds across eight networks. It only reads balances." },
+  { name: "Portfolio", href: "/portfolio", text: "What a connected wallet holds across eight networks. It only reads balances, and can keep a daily history and your profit since buying." },
   { name: "Watchlist", href: "/favorites", text: "The coins you star, saved to your account." },
-  { name: "AI assistant", href: "/trading-assistant", text: "Ask about a coin and get an answer with live prices, technical signals and linked news sources." },
+  { name: "AI assistant", href: "/trading-assistant", text: "Ask about any coin, your watchlist or your wallet. Answers use live prices, charts, technical signals and linked news." },
+  { name: "Journal", href: "/journal", text: "Trade setups saved from the assistant, followed until they reach their target or stop." },
 ]
 
 const BUILT_WITH = [

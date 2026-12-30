@@ -30,15 +30,18 @@ import {
 } from 'lucide-react';
 import { cn, loginHref } from '@/lib/utils';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
+import AssistantCards from './AssistantCards';
 import ChatMarkdown from './ChatMarkdown';
 import { WebSearch } from '@/components/ui/web-search';
 import { readAssistantEvents, type WebSource } from '@/lib/assistant-stream';
+import type { AssistantCard } from '@/lib/assistant-cards';
 import { coinPrompts } from '@/lib/coin-prompts';
 import { useSession } from 'next-auth/react';
 import { Logo } from '@/components/ui/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
+import { useAccount } from 'wagmi';
 
 interface SuggestedPrompt {
   icon: React.ReactNode;
@@ -54,6 +57,11 @@ interface Message {
   sources?: WebSource[];
   /** Set when this answer searched the web. */
   search?: { query: string; status: 'searching' | 'done' };
+  /** What is being looked up, until the answer starts. */
+  status?: string;
+  cards?: AssistantCard[];
+  /** Questions to ask next, written for this answer. */
+  suggestions?: string[];
   /** Set when the answer failed; `content` then holds whatever arrived first. */
   error?: string;
   /** The session ended, so signing in is the way forward and not trying again. */
@@ -69,12 +77,12 @@ interface ChatSession {
 }
 
 interface StoredChatMessage {
-  id?: string;
+  messageId?: string;
   _id?: string;
   role: 'user' | 'assistant';
   content: string;
   feedback?: 'up' | 'down' | null;
-  metadata?: { sources?: WebSource[] };
+  metadata?: { sources?: WebSource[]; cards?: AssistantCard[] };
 }
 
 const SUGGESTED_PROMPTS: SuggestedPrompt[] = [
@@ -206,6 +214,7 @@ function TradingAssistantRedesigned({
   onSessionIdChange
 }: TradingAssistantRedesignedProps) {
   const { data: session } = useSession();
+  const { address: walletAddress } = useAccount();
   const searchParams = useSearchParams();
   // A question from another page is filled in but never sent by itself: a link must not spend someone's quota.
   const [inputValue, setInputValue] = useState(() => (isEmbedded ? '' : (searchParams.get('q') ?? '').slice(0, 1000)));
@@ -272,41 +281,6 @@ function TradingAssistantRedesigned({
     setIsLoading(false);
   }, []);
 
-  const getReplySuggestions = useCallback((content: string): string[] => {
-    const normalized = content.toLowerCase();
-    const defaultSuggestions = [
-      'Give me a concrete trade setup with entry, stop loss, and take profit.',
-      'What invalidates this setup and where should I cut the trade?',
-      'Convert this into a low-risk swing strategy for the next 3-7 days.',
-    ];
-
-    if (normalized.includes('bitcoin') || normalized.includes('btc')) {
-      return [
-        'Now analyze BTC on a higher timeframe and confirm the direction.',
-        'Give me BTC key support/resistance levels for today.',
-        'Create a BTC scalp setup with tight risk management.',
-      ];
-    }
-
-    if (normalized.includes('ethereum') || normalized.includes('eth')) {
-      return [
-        'Now compare ETH strength vs BTC and suggest where momentum is better.',
-        'Give me ETH intraday support/resistance and a short-term setup.',
-        'What are the top ETH risk factors before entering now?',
-      ];
-    }
-
-    if (coinSymbol) {
-      return [
-        `Give me a high-conviction ${coinSymbol.toUpperCase()} setup with R:R > 2.0.`,
-        `What are the best entry zones for ${coinSymbol.toUpperCase()} if price pulls back?`,
-        `Build a safer ${coinSymbol.toUpperCase()} plan with strict stop loss levels.`,
-      ];
-    }
-
-    return defaultSuggestions;
-  }, [coinSymbol]);
-
   const loadChatHistory = useCallback(async () => {
     if (!session?.user) return;
     
@@ -346,11 +320,12 @@ function TradingAssistantRedesigned({
         const data = await res.json();
         if (data && data.messages) {
           const loadedMessages = (data.messages as StoredChatMessage[]).map((msg, idx: number) => ({
-            id: msg.id || msg._id || `${msg.role}-${sid}-${idx}`,
+            id: msg.messageId || msg._id || `${msg.role}-${sid}-${idx}`,
             role: msg.role,
             content: msg.content,
             feedback: msg.feedback,
             sources: msg.metadata?.sources,
+            cards: msg.metadata?.cards,
           }));
           setMessages(loadedMessages);
           setSessionId(sid);
@@ -440,7 +415,7 @@ function TradingAssistantRedesigned({
     const assistantId = `assistant-${Date.now()}`;
 
     // Failed or stopped answers have nothing to send back to the model.
-    const outgoingMessages = [...history, userMessage].filter(m => m.content);
+    const outgoingMessages = [...history, userMessage].filter(m => m.content || m.cards?.length);
     const updateAnswer = (change: (answer: Message) => Partial<Message>) =>
       setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, ...change(m) } : m));
 
@@ -461,7 +436,9 @@ function TradingAssistantRedesigned({
         body: JSON.stringify({
           messages: outgoingMessages,
           sessionId: requestSessionId,
+          answerId: assistantId,
           coinId,
+          walletAddress,
           webSearch: webSearchEnabled,
         }),
         signal: abortControllerRef.current.signal,
@@ -481,7 +458,17 @@ function TradingAssistantRedesigned({
       for await (const event of readAssistantEvents(response.body)) {
         if (activeRequestIdRef.current !== requestId || currentSessionIdRef.current !== requestSessionId) break;
 
-        if (event.type === 'search') {
+        if (event.type === 'status') {
+          updateAnswer(() => ({ status: event.label }));
+        } else if (event.type === 'card') {
+          updateAnswer(m => ({ cards: [...(m.cards ?? []), event.card] }));
+        } else if (event.type === 'done') {
+          // The reader can move on while the suggestions are written.
+          setIsLoading(false);
+          if (session?.user) loadChatHistory();
+        } else if (event.type === 'suggestions') {
+          updateAnswer(() => ({ suggestions: event.questions }));
+        } else if (event.type === 'search') {
           updateAnswer(() => ({ search: { query: event.query, status: 'searching' } }));
         } else if (event.type === 'sources') {
           updateAnswer(m => ({ sources: event.sources, search: m.search && { ...m.search, status: 'done' } }));
@@ -490,16 +477,6 @@ function TradingAssistantRedesigned({
         } else {
           updateAnswer(() => ({ error: event.message }));
         }
-      }
-
-      if (
-        session?.user &&
-        activeRequestIdRef.current === requestId &&
-        currentSessionIdRef.current === requestSessionId
-      ) {
-        setTimeout(() => {
-          loadChatHistory();
-        }, 500);
       }
     } catch (error) {
       if (
@@ -522,7 +499,7 @@ function TradingAssistantRedesigned({
         abortControllerRef.current = null;
       }
     }
-  }, [coinId, isLoading, loadChatHistory, messages, session, webSearchEnabled]);
+  }, [coinId, isLoading, loadChatHistory, messages, session, walletAddress, webSearchEnabled]);
 
   const handleFormSubmit = useCallback(async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -539,7 +516,7 @@ function TradingAssistantRedesigned({
     cancelActiveRequest();
     inputRef.current?.focus();
     setMessages(prev => prev.map((m, i) =>
-      i === prev.length - 1 ? { ...m, search: m.search && { ...m.search, status: 'done' }, error: m.content ? undefined : 'You stopped this answer.' } : m
+      i === prev.length - 1 ? { ...m, search: m.search && { ...m.search, status: 'done' }, error: m.content || m.cards?.length ? undefined : 'You stopped this answer.' } : m
     ));
   };
 
@@ -556,10 +533,18 @@ function TradingAssistantRedesigned({
     return () => clearTimeout(timer);
   }, [request, isLoading, sendMessage]);
 
-  const handleFeedback = useCallback((messageId: string, feedback: 'up' | 'down') => {
-    setMessages(prev => prev.map(m => 
-      m.id === messageId ? { ...m, feedback: m.feedback === feedback ? null : feedback } : m
-    ));
+  const handleFeedback = useCallback(async (message: Message, value: 'up' | 'down') => {
+    const setFeedback = (feedback: Message['feedback']) =>
+      setMessages(prev => prev.map(m => m.id === message.id ? { ...m, feedback } : m));
+    const feedback = message.feedback === value ? null : value;
+
+    setFeedback(feedback);
+    const saved = await fetch('/api/chat-history', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: currentSessionIdRef.current, messageId: message.id, feedback }),
+    }).then(res => res.ok, () => false);
+    if (!saved) setFeedback(message.feedback);
   }, []);
 
   const showWelcome = messages.length === 0;
@@ -935,19 +920,21 @@ function TradingAssistantRedesigned({
                               />
                             ) : message.search && !message.error ? (
                               <p className="text-sm text-muted-foreground">
-                                No recent web results for this one. The answer uses market data only.
+                                No recent web results for this one.
                               </p>
                             ) : null}
 
                             {isLoading && index === messages.length - 1 && !message.content && message.search?.status !== 'searching' && (
                               <p role="status" className="py-1 text-sm font-medium">
                                 <span className="text-shimmer">
-                                  {message.sources?.length ? `Reading ${message.sources.length} sources…` : 'Checking the market…'}
+                                  {message.status ?? (message.sources?.length ? `Reading ${message.sources.length} sources…` : 'Thinking…')}
                                 </span>
                               </p>
                             )}
 
                             {message.content && <ChatMarkdown sources={message.sources}>{message.content}</ChatMarkdown>}
+
+                            {message.cards && <AssistantCards cards={message.cards} />}
 
                             {message.error && (
                               <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2.5">
@@ -985,7 +972,7 @@ function TradingAssistantRedesigned({
                                   aria-label="Good answer"
                                   aria-pressed={message.feedback === 'up'}
                                   className={message.feedback === 'up' ? "text-foreground" : "text-muted-foreground"}
-                                  onClick={() => handleFeedback(message.id, 'up')}
+                                  onClick={() => handleFeedback(message, 'up')}
                                 >
                                   <ThumbsUp className={cn(message.feedback === 'up' && "fill-current")} />
                                 </Button>
@@ -995,16 +982,16 @@ function TradingAssistantRedesigned({
                                   aria-label="Bad answer"
                                   aria-pressed={message.feedback === 'down'}
                                   className={message.feedback === 'down' ? "text-foreground" : "text-muted-foreground"}
-                                  onClick={() => handleFeedback(message.id, 'down')}
+                                  onClick={() => handleFeedback(message, 'down')}
                                 >
                                   <ThumbsDown className={cn(message.feedback === 'down' && "fill-current")} />
                                 </Button>
                               </div>
                             )}
 
-                            {message.content && !message.error && !isLoading && index === messages.length - 1 && (
+                            {message.suggestions && !isLoading && index === messages.length - 1 && (
                               <div className="flex flex-col divide-y divide-border/60 border-t border-border/60">
-                                {getReplySuggestions(message.content).map((suggestion) => (
+                                {message.suggestions.map((suggestion) => (
                                   <button
                                     key={suggestion}
                                     type="button"

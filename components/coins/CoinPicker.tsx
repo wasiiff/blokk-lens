@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query"
 import Image from "next/image"
 import { useState } from "react"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import EnhancedSearchInput from "@/components/ui/enhanced-search-input"
@@ -27,8 +27,8 @@ export function CoinLogo({ coin, size = 32 }: { coin: PickedCoin; size?: number 
   )
 }
 
-/** A button naming the chosen coin. Opens a list of the largest coins, with search over all of them. */
-export default function CoinPicker({ label, coin, onPick }: { label: string; coin: PickedCoin; onPick: (coin: PickedCoin) => void }) {
+/** A button naming the chosen coin, or `label` when there is none. Opens a list of the largest coins, with search over all of them. */
+export default function CoinPicker({ label, coin, onPick }: { label: string; coin?: PickedCoin; onPick: (coin: PickedCoin) => void }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState("")
   const query = useDebounce(text.trim(), 350)
@@ -53,12 +53,12 @@ export default function CoinPicker({ label, coin, onPick }: { label: string; coi
       <DialogTrigger asChild>
         <button
           type="button"
-          aria-label={`${label}: ${coin.name}. Change coin`}
+          aria-label={coin ? `${label}: ${coin.name}. Change coin` : undefined}
           className="flex h-12 max-w-full items-center gap-3 rounded-md border border-input bg-background pr-3 pl-2 transition-colors hover:border-muted-foreground/60 focus-visible:outline-2 focus-visible:outline-ring"
         >
-          <CoinLogo coin={coin} />
-          <span className="truncate font-semibold">{coin.name}</span>
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+          {coin ? <CoinLogo coin={coin} /> : <Plus className="ml-1 size-4 shrink-0" />}
+          <span className="truncate font-semibold">{coin?.name ?? label}</span>
+          {coin && <ChevronDown className="size-4 shrink-0 text-muted-foreground" />}
         </button>
       </DialogTrigger>
 
@@ -89,7 +89,7 @@ export default function CoinPicker({ label, coin, onPick }: { label: string; coi
                 <li key={item.id}>
                   <button
                     type="button"
-                    aria-current={item.id === coin.id || undefined}
+                    aria-current={item.id === coin?.id || undefined}
                     onClick={() => {
                       onPick(item)
                       setOpen(false)

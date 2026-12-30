@@ -1,5 +1,7 @@
 /** Shared by /api/trading-assistant and the chat UI. Each event is one line of JSON. */
 
+import type { AssistantCard } from './assistant-cards';
+
 export interface WebSource {
   title: string;
   url: string;
@@ -10,9 +12,15 @@ export interface WebSource {
 }
 
 export type AssistantEvent =
+  /** What the assistant is looking up right now. */
+  | { type: 'status'; label: string }
   | { type: 'search'; query: string }
   | { type: 'sources'; sources: WebSource[] }
   | { type: 'text'; text: string }
+  | { type: 'card'; card: AssistantCard }
+  /** The answer is complete and saved. Only suggestions can follow. */
+  | { type: 'done' }
+  | { type: 'suggestions'; questions: string[] }
   | { type: 'error'; message: string };
 
 export async function* readAssistantEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<AssistantEvent> {

@@ -106,6 +106,7 @@ html.lenis body {
   --series-price: #2f55d4;
   --series-sma20: #c2570c;
   --series-sma50: #0a9382;
+  --series-fourth: #9a3fb5;
 }
 
 .dark {
@@ -143,6 +144,7 @@ html.lenis body {
   --series-price: #4f7cf7;
   --series-sma20: #d9731a;
   --series-sma50: #14a38f;
+  --series-fourth: #b565d0;
 }
 
 @layer base {
