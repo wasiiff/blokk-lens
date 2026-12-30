@@ -10,6 +10,8 @@ const UserSchema = new Schema(
             default: "credentials",
         },
         walletAddress: { type: String, unique: true, sparse: true },
+        /** What the assistant remembers. Checked with preferencesSchema before saving. */
+        preferences: { currency: String, timeframe: String, risk: String, accountSize: Number, riskPercent: Number },
     },
     { timestamps: true }
 )

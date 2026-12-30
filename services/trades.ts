@@ -12,13 +12,12 @@ const COINS_PER_VISIT = 10;
 const OHLC_RANGES = [1, 7, 14, 30, 90, 180, 365];
 
 /**
- * Compares unfinished trades with the prices since the last look, and saves what happened.
- * shortcut: candles widen from 30 minutes to 4 hours after a day away, and to 4 days after 30, so the
- * first one after saving can be skipped. A scheduled check every few hours would close that gap.
+ * Compares unfinished trades with the prices since the last look, and saves what happened, for one user or for everyone.
+ * Candles widen from 30 minutes to 4 hours after a day without a look, so the scheduled check keeps them short.
  */
-export async function settleTrades(userId: string) {
+export async function settleTrades(userId?: string) {
     await connectDB();
-    const due = await Trade.find({ userId, status: { $in: ["waiting", "open"] }, checkedAt: { $lte: new Date(Date.now() - RECHECK_AFTER) } }).sort({ checkedAt: 1 });
+    const due = await Trade.find({ ...(userId && { userId }), status: { $in: ["waiting", "open"] }, checkedAt: { $lte: new Date(Date.now() - RECHECK_AFTER) } }).sort({ checkedAt: 1 });
     const coinIds = [...new Set(due.map((trade) => trade.coinId))].slice(0, COINS_PER_VISIT);
 
     await Promise.all(coinIds.map(async (coinId) => {

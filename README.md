@@ -1,551 +1,157 @@
-# BLOKK LENS 🚀
+<div align="center">
 
-A comprehensive cryptocurrency tracking and portfolio management platform built with Next.js 16, featuring real-time market data, AI-powered trading insights, multi-chain wallet integration, live analytics, and a modern glassmorphism UI.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/blokklensDark.svg">
+  <img src="public/blokklensLight.svg" alt="" width="84">
+</picture>
 
-## Features ✨
+# Blokk Lens
 
-### Core Features
-- **Real-time Market Data**: Live cryptocurrency prices, market caps, and 24h changes from CoinGecko API
-- **Infinite Scroll Market View**: Load all coins progressively without pagination (optimized for rate limits)
-- **Live Analytics**: Auto-refreshing coin data every 60 seconds with visual indicators
-- **Multi-Timeframe Charts**: Analyze price trends across 7D, 30D, 90D, 1Y, and MAX periods
-- **Trending & Popular Coins**: Discover what's hot in the crypto market
-- **Advanced Search**: Fast, virtualized coin search with real-time filtering
-- **Detailed Coin Pages**: Comprehensive coin information with interactive price charts and live market statistics
-- **Coin Comparison**: Up to four coins on one chart and in one table
-- **Crypto Converter**: Convert between cryptocurrencies with real-time exchange rates
+**See crypto up close.** Live prices for up to 10,000 coins, and an AI assistant that looks things up before it answers.
 
-### Portfolio & Wallet
-- **Multi-Chain Portfolio Tracking**: Monitor your crypto holdings across multiple blockchains
-  - Ethereum, Polygon, BNB Chain, Arbitrum, Optimism, Base, Avalanche, Fantom
-- **Wallet Integration**: Connect via RainbowKit with support for major wallet providers
-- **Real-time Balance Tracking**: Automatic detection of native tokens and popular ERC-20 tokens
-- **History & Profit**: Daily portfolio value and profit since buying, saved to your account
-- **Portfolio Analytics**: Total value calculation, asset distribution, and performance metrics
+[**Open the app**](https://blokklens.vercel.app) · [Quick start](#quick-start) · [Docs](#documentation) · [Report a bug](https://github.com/wasiiff/blokk-lens/issues/new)
 
-### AI Trading Assistant
-- **Multi-Provider AI**: Use OpenRouter (env toggle), Vercel AI Gateway, Google Gemini, or direct OpenAI
-- **Technical Analysis**: Automated technical indicators (RSI, MACD, SMA) and market trend analysis
-- **Live Data Tools**: The AI looks up prices, indicators, news, backtests, your watchlist and your wallet by itself
-- **Cards in Answers**: Price charts, comparison tables and trade setups
-- **Trade Journal**: Save a setup and see whether it reached its target or its stop
-- **Backtesting**: Test trading strategies with historical data
-- **Draggable & Resizable UI**: Modern floating assistant with minimization support
-- **Session Continuity**: Seamlessly transition between the floating window and full-screen chat
-- **Chat History**: Persistent conversation history for continuous learning
-- **Smart Chat UX**: Streaming-safe session isolation, immediate loader placeholder, and follow-up questions written for each answer
-- **Market Predictions**: AI-driven price predictions and trading recommendations
-- **Real-time Integration**: AI responses based on current market data and technical indicators
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
+![React 19](https://img.shields.io/badge/React-19-1b3a93?logo=react&logoColor=white)
+![TypeScript 5](https://img.shields.io/badge/TypeScript-5-1b3a93?logo=typescript&logoColor=white)
+![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-1b3a93?logo=tailwindcss&logoColor=white)
+[![MIT license](https://img.shields.io/badge/license-MIT-000)](LICENSE)
 
-### User Experience
-- **User Authentication**: Secure login with NextAuth.js (Credentials & Wallet-based auth)
-- **Favorites System**: Save and track your favorite cryptocurrencies
-- **Responsive Design**: Seamless experience across desktop, tablet, and mobile
-- **Modern UI**: Glassmorphism effects, BorderBeam animations, SVG decorations, and smooth transitions
-- **Dark/Light Mode**: Theme support with system preference detection
-- **Smooth Scrolling**: Lenis-powered smooth scroll experience
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.webp">
+  <img src="docs/screenshots/home-light.webp" alt="The Blokk Lens home page: a wall of coins with a lens magnifying one of them" width="100%">
+</picture>
 
-## Tech Stack 🛠️
+</div>
 
-### Frontend
-- **Framework**: Next.js 16 (App Router with React 19)
-- **Language**: TypeScript
-- **Styling**: Tailwind CSS v4
-- **UI Components**: Shadcn/ui with Radix UI primitives
-- **Animations**: Framer Motion
-- **Smooth Scroll**: Lenis
-- **Icons**: Lucide React
-- **Charts**: Recharts
+## What it does
 
-### Backend & Data
-- **Authentication**: NextAuth.js v4
-- **Database**: MongoDB with Mongoose
-- **API Integration**: CoinGecko API for market data
-- **State Management**: TanStack Query (React Query) v5
-- **Form Handling**: React Hook Form + Zod v4 validation
-- **Caching**: Advanced cache management with React Query
+| | |
+|---|---|
+| **Markets** | Prices, 24-hour change and a 7-day line for up to 10,000 coins, with search and sorting |
+| **Coin pages** | Charts from 7 days to all time, technical signals, supply, performance and a backtest |
+| **AI assistant** | Answers from live prices, futures, on-chain data and linked news, and plans trades |
+| **Compare** | Up to four coins on one chart, with their figures side by side |
+| **Convert** | What one coin is worth in any other |
+| **Portfolio** | What a wallet holds across eight networks, with daily history and profit since buying |
+| **Alerts** | Name a price and get told when a coin reaches it |
+| **Journal** | Saved trade setups, followed until they hit their target or stop |
+| **Watchlist** | The coins you star, saved to your account |
 
-### Web3 & Blockchain
-- **Wallet Connection**: RainbowKit v2
-- **Web3 Library**: Wagmi v2 + Viem v2
-- **Supported Chains**: Ethereum, Polygon, Optimism, Arbitrum, Base, BNB Chain
-- **Multi-Chain Support**: EVM-compatible blockchain integration
+Markets, coin pages, comparing, converting and wallet balances work without an account. The rest needs a free one: use an email, Google or a wallet.
 
-### AI & Analysis
-- **AI SDK**: Vercel AI SDK v6
-- **AI Providers**: OpenRouter, Vercel AI Gateway, Google Gemini, OpenAI
-- **Technical Analysis**: Custom trading analysis service
-- **Markdown Rendering**: React Markdown with GFM support
+## A closer look
 
-## Getting Started 🚀
+### An assistant that checks first
 
-### Prerequisites
+Ask in plain words. The assistant has 26 tools for live data and planning, and answers with charts, tables and trade cards. When it uses the web, it links its sources. It can suggest an alert or a watchlist change, but nothing happens until you press the button.
 
-- Node.js 20+ 
-- MongoDB database (local or cloud)
-- CoinGecko API access (free tier works)
-- At least one AI provider key (OpenRouter, Vercel AI Gateway, Google Gemini, or OpenAI)
-- WalletConnect Project ID (for wallet integration)
+![The assistant planning a Solana trade, with its reasoning and a card showing the entry, stop and target](docs/screenshots/assistant.webp)
 
-### Installation
+Not sure what to ask? The **What you can ask** page has 25 examples to try.
 
-1. Clone the repository:
+![A wall of blocks, each one something the assistant can do](docs/screenshots/ask.webp)
+
+### The market, coin by coin
+
+![A grid of coins with prices, 24-hour change and 7-day lines](docs/screenshots/markets.webp)
+
+![The Bitcoin page with a 30-day price chart, technical signals and market stats](docs/screenshots/coin.webp)
+
+### Tools for deciding
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/compare.webp" alt="Bitcoin, Ethereum and Solana compared on one chart"><br><b>Compare</b> up to four coins</td>
+    <td width="50%"><img src="docs/screenshots/convert.webp" alt="Converting one Bitcoin to Ethereum"><br><b>Convert</b> at the current rate</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/journal.webp" alt="Two saved trade setups waiting for their entry price"><br><b>Journal</b> of saved setups</td>
+    <td><img src="docs/screenshots/alerts.webp" alt="A form for a new price alert above three active ones"><br><b>Alerts</b> for any coin</td>
+  </tr>
+</table>
+
+### On your phone
+
+<p align="center">
+  <img src="docs/screenshots/phone-home.webp" alt="The home page on a phone" width="260">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/phone-coin.webp" alt="The Bitcoin page on a phone" width="260">
+</p>
+
+<sub>Screenshots were taken in December 2026 with a demo account and example trades.</sub>
+
+## Quick start
+
+You need:
+
+- [Node.js](https://nodejs.org/) 22.18 or newer
+- A [MongoDB](https://www.mongodb.com/atlas) database, local or hosted
+- A key for one AI provider: [OpenRouter](https://openrouter.ai/keys), [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), [Google Gemini](https://aistudio.google.com/apikey) or [OpenAI](https://platform.openai.com/api-keys)
+
 ```bash
 git clone https://github.com/wasiiff/blokk-lens.git
 cd blokk-lens
-```
-
-2. Install dependencies:
-```bash
 npm install
+cp .env.example .env.local
 ```
 
-3. Set up environment variables:
-Create a `.env` file in the root directory (see `.env.example`):
+Open `.env.local` and **replace or empty every placeholder**, because a leftover one counts as a real key. This is enough to start:
 
 ```env
-# Database
-MONGODB_URI=your_mongodb_connection_string
-
-# Authentication
-NEXTAUTH_SECRET=your_nextauth_secret_key
+MONGODB_URI=mongodb://127.0.0.1:27017/blokklens
 NEXTAUTH_URL=http://localhost:3000
+NEXTAUTH_SECRET=            # openssl rand -base64 32
 
-# CoinGecko API (optional - free tier available)
-COINGECKO_API_KEY=your_coingecko_api_key
-
-# OpenRouter (recommended simple toggle)
 OPENROUTER_ENABLED=true
-OPENROUTER_API_KEY=your_openrouter_api_key
-
-# Optional alternatives
-AI_GATEWAY_API_KEY=your_vercel_ai_gateway_key
-GOOGLE_GENERATIVE_AI_API_KEY=your_google_gemini_key
-OPENAI_API_KEY=your_openai_api_key
-
-# Model selection (works with OpenRouter, Gateway, and OpenAI)
-OPENAI_MODEL=qwen/qwen3.6-plus-preview:free
-
-# Optional OpenRouter fallback model
-OPENROUTER_FALLBACK_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free
-
-# WalletConnect (for wallet integration)
-NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=your_walletconnect_project_id
-
-# Optional: Custom RPC URLs for better performance
-ETHEREUM_RPC_URL=your_ethereum_rpc_url
-POLYGON_RPC_URL=your_polygon_rpc_url
-BSC_RPC_URL=your_bsc_rpc_url
-ARBITRUM_RPC_URL=your_arbitrum_rpc_url
-OPTIMISM_RPC_URL=your_optimism_rpc_url
-BASE_RPC_URL=your_base_rpc_url
+OPENROUTER_API_KEY=
+OPENAI_MODEL=               # empty uses a free model
 ```
 
-4. Run the development server:
 ```bash
 npm run dev
 ```
 
-5. Open [http://localhost:3000](http://localhost:3000) in your browser
+Then open [localhost:3000](http://localhost:3000). Google sign-in, wallets and web search each need one more key, listed in [Configuration](docs/CONFIGURATION.md).
 
-### Build for Production
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the development server |
+| `npm run build` | Makes a production build |
+| `npm start` | Runs the production build |
+| `npm test` | Runs the logic tests |
+| `npm run lint` | Checks the code with ESLint |
 
-```bash
-npm run build
-npm start
-```
+## Built with
 
-## Project Structure 📁
+- **App:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn/ui, Recharts
+- **Data:** MongoDB with Mongoose, TanStack Query, Zod
+- **AI:** Vercel AI SDK 6, with OpenRouter, AI Gateway, Gemini or OpenAI
+- **Accounts and wallets:** NextAuth.js, RainbowKit, wagmi, viem
+- **Market data:** CoinGecko, with Binance as a backup for prices of major coins
 
-```
-blokk-lens/
-├── app/                          # Next.js App Router
-│   ├── api/                      # API Routes
-│   │   ├── auth/                 # Authentication endpoints
-│   │   │   ├── register/         # User registration
-│   │   │   └── [...nextauth]/    # NextAuth configuration
-│   │   ├── chat-history/         # AI chat history
-│   │   ├── coins/                # Cryptocurrency data endpoints
-│   │   │   ├── favorites/        # User favorites
-│   │   │   ├── global/           # Global market stats
-│   │   │   ├── market/           # Market data
-│   │   │   ├── search/           # Coin search
-│   │   │   ├── stats/            # Coin statistics
-│   │   │   ├── trending/         # Trending coins
-│   │   │   └── [id]/             # Individual coin data
-│   │   ├── convert/              # Currency conversion
-│   │   ├── favorites/            # Favorites management
-│   │   ├── portfolio/            # Portfolio tracking
-│   │   │   └── balances/         # Multi-chain balance fetching
-│   │   ├── prices/               # Real-time prices
-│   │   ├── trading-assistant/    # AI trading assistant
-│   │   └── validate-api-key/     # API key validation
-│   ├── auth/                     # Authentication pages
-│   │   ├── login/                # Login page
-│   │   └── register/             # Registration page
-│   ├── coins/[id]/               # Dynamic coin detail pages
-│   ├── convert/                  # Crypto converter page
-│   ├── favorites/                # User favorites page
-│   ├── portfolio/                # Portfolio tracking page
-│   ├── trading-assistant/        # AI assistant page
-│   ├── providers/                # React context providers
-│   ├── layout.tsx                # Root layout
-│   ├── page.tsx                  # Home page
-│   └── globals.css               # Global styles
-├── components/                   # React Components
-│   ├── auth/                     # Authentication components
-│   │   ├── LoginForm.tsx
-│   │   ├── SignupForm.tsx
-│   │   ├── WalletConnectButton.tsx
-│   │   └── WalletLoginForm.tsx
-│   ├── coins/                    # Cryptocurrency components
-│   │   ├── CoinCard.tsx
-│   │   ├── CoinDetailClient.tsx
-│   │   ├── ConversionClient.tsx
-│   │   ├── CurrencySelector.tsx
-│   │   ├── DraggableTradingAssistant.tsx
-│   │   ├── FavoritesClient.tsx
-│   │   ├── MarketOverview.tsx
-│   │   ├── SearchContainer.tsx
-│   │   ├── TrendingSection.tsx
-│   │   └── VirtualizedCoinSelector.tsx
-│   ├── portfolio/                # Portfolio components
-│   │   ├── ChainBalanceCard.tsx
-│   │   ├── EmptyPortfolio.tsx
-│   │   ├── PortfolioAssetsList.tsx
-│   │   ├── PortfolioChart.tsx
-│   │   ├── PortfolioClient.tsx
-│   │   ├── PortfolioHeader.tsx
-│   │   ├── PortfolioStats.tsx
-│   │   └── WalletConnectPrompt.tsx
-│   ├── trading-assistant/        # AI assistant components
-│   │   ├── ChatMarkdown.tsx
-│   │   ├── PriceChart.tsx
-│   │   └── TradingAssistantRedesigned.tsx # Main Assistant Interface
-│   ├── ui/                       # Reusable UI components
-│   │   ├── background-patterns.tsx
-│   │   ├── borderbeam.tsx
-│   │   ├── button.tsx
-│   │   ├── card.tsx
-│   │   ├── dialog.tsx
-│   │   ├── input.tsx
-│   │   └── ... (more UI components)
-│   └── theme-provider.tsx        # Theme management
-├── lib/                          # Utility Libraries
-│   ├── hooks/                    # Custom React hooks
-│   │   ├── useCacheBuster.ts
-│   │   ├── useDebounce.ts
-│   │   ├── usePageVisibility.ts
-│   │   └── usePortfolio.ts
-│   ├── validators/               # Zod validation schemas
-│   │   ├── auth.ts
-│   │   └── favorite.ts
-│   ├── ai-config.ts              # AI configuration
-│   ├── auth.ts                   # NextAuth configuration
-│   ├── cache-manager.ts          # Cache management
-│   ├── db.ts                     # MongoDB connection
-│   ├── middleware.ts             # API middleware
-│   ├── password.ts               # Password hashing
-│   ├── react-query.ts            # React Query setup
-│   ├── utils.ts                  # Utility functions
-│   └── wagmi.ts                  # Web3 configuration
-├── models/                       # MongoDB Models
-│   ├── ChatHistory.ts            # AI chat history
-│   ├── Favorites.ts              # User favorites
-│   └── User.ts                   # User model
-├── services/                     # API Services
-│   ├── api.ts                    # Frontend API client
-│   ├── coingecko.ts              # CoinGecko integration
-│   ├── queries.ts                # React Query hooks
-│   └── trading-analysis.ts       # Technical analysis
-├── types/                        # TypeScript Types
-│   ├── next-auth.d.ts            # NextAuth type extensions
-│   └── types.ts                  # Global types
-└── public/                       # Static Assets
-    └── ... (images, SVGs, etc.)
-```
+## Documentation
 
-## Features in Detail 📝
+| Guide | What's inside |
+|---|---|
+| [Configuration](docs/CONFIGURATION.md) | Every environment variable, choosing an AI provider, deploying |
+| [Architecture](docs/ARCHITECTURE.md) | How the parts fit together and where to find them |
+| [API reference](docs/API.md) | Every route, its inputs and its limits |
+| [Contributing](CONTRIBUTING.md) | Setting up, checking and sending a change |
+| [Security](SECURITY.md) | Reporting a vulnerability, and how accounts are protected |
 
-### Market Data & Tracking
-- **Real-time Price Updates**: Live cryptocurrency prices with automatic refresh every 60 seconds
-- **Infinite Scroll Loading**: Progressive loading of all coins without pagination
-- **Optimized Rate Limiting**: Smart caching strategy to prevent API rate limits
-  - 5-minute fresh cache
-  - 15-minute stale-while-revalidate
-  - 80% reduction in API calls
-- **24h Price Change Indicators**: Visual indicators for price movements
-- **Market Cap Rankings**: Sort and filter by market capitalization
-- **Trending Coins**: Discover trending cryptocurrencies
-- **Global Market Stats**: Total market cap, volume, and dominance metrics (calculated from top 1,000 coins)
-- **Advanced Search**: Fast, virtualized search across thousands of coins
-- **Detailed Coin Information**: Interactive price charts, market data, supply info, and comprehensive analytics
+## What's next
 
-### Live Coin Analytics
-- **Auto-Refresh**: Data updates every 60 seconds automatically
-- **Multi-Timeframe Analysis**: 
-  - 24 Hours, 7 Days, 30 Days, 1 Year price changes
-  - Color-coded trend indicators
-- **Market Stats**:
-  - 24h High/Low prices
-  - Trading volume with Vol/MCap ratio
-  - All-Time High with distance indicator
-- **Supply & Valuation**:
-  - Market Cap with 24h change
-  - Fully Diluted Valuation
-  - Circulating vs Total Supply
-- **Price Performance**: Visual indicators across multiple timeframes
+- Launching a coin of your own
+- Candlestick charts
+- Prices over WebSocket
+- DeFi positions and NFTs in the portfolio
+- More languages
 
-### Interactive Price Charts
-- **Time Period Selector**: Choose from 7D, 30D, 90D, 1Y, or MAX
-- **Technical Indicators**:
-  - SMA 20 & SMA 50 (Simple Moving Averages)
-  - RSI (Relative Strength Index)
-  - MACD (Moving Average Convergence Divergence)
-  - Volatility metrics
-- **Smart Caching**: Each timeframe cached independently for instant loading
-- **Responsive Design**: Optimized for all screen sizes
-- **Error Recovery**: Graceful fallback with retry options
+Have an idea? [Open an issue](https://github.com/wasiiff/blokk-lens/issues/new).
 
-### Portfolio Management
-- **Multi-Chain Support**: Track assets across 8+ EVM-compatible blockchains
-  - Ethereum, Polygon, BNB Chain, Arbitrum, Optimism, Base, Avalanche, Fantom
-- **Automatic Token Detection**: Detects native tokens and popular ERC-20 tokens
-- **Real-time Valuation**: USD value calculation for all holdings
-- **Asset Distribution**: Visual breakdown of portfolio composition
-- **Chain-by-Chain View**: Organized display of assets per blockchain
-- **Wallet Integration**: Seamless connection via RainbowKit
+## License
 
-### AI Trading Assistant
-- **Intelligent Analysis**: AI-powered market insights and trading recommendations
-- **Provider Routing**: OpenRouter toggle support (`OPENROUTER_ENABLED=true`) with provider fallbacks
-- **Technical Indicators**: Automated technical analysis (RSI, MACD, Moving Averages)
-- **Backtesting Engine**: Test trading strategies with historical data
-- **Market Sentiment**: AI-driven sentiment analysis
-- **Price Predictions**: Data-driven price forecasts
-- **Chat Interface**: Natural language interaction with the AI
-- **Persistent History**: Save and review past conversations
-- **Session-Safe Streaming**: In-flight requests are cancelled when switching chats to prevent cross-chat response leakage
-- **Suggested Follow-ups**: Assistant shows clickable follow-up prompts that auto-send
-- **Real-time Data Integration**: AI responses based on current market data
-- **Draggable Interface**: Floating assistant that can be moved and resized
+[MIT](LICENSE). Made by [Wasif Bin Nasir](https://github.com/wasiiff).
 
-### Deployment Notes (Vercel)
-- If you see `FUNCTION_INVOCATION_TIMEOUT` during AI prompts in production but not locally:
-1. Ensure at least one AI provider key is configured in the deployed environment.
-2. Set `OPENROUTER_ENABLED=true` with `OPENROUTER_API_KEY` (or use Gateway/OpenAI/Google keys).
-3. Redeploy after env changes.
-4. Check function logs for slow upstream calls (CoinGecko/model latency).
-5. This project now uses bounded timeouts for market-context and agent pre-processing plus graceful fallback to avoid long blocking before stream starts.
-
-### Crypto Converter
-- **Real-time Conversion**: Convert between any supported cryptocurrencies
-- **Live Exchange Rates**: Up-to-date conversion rates from CoinGecko
-- **Popular Pairs**: Quick access to commonly traded pairs
-- **Bidirectional Conversion**: Instant swap between from/to currencies
-- **Visual Design**: Beautiful UI with animated backgrounds
-
-### Authentication & Security
-- **Multiple Auth Methods**: Email/password and wallet-based authentication
-- **Secure Password Hashing**: bcrypt encryption for user passwords
-- **JWT Sessions**: Secure session management with NextAuth.js
-- **Wallet Signatures**: Sign-In with Ethereum. The server checks the signature, site, age and one-time token
-- **Protected Routes**: The AI assistant page and the APIs for chats, favorites and backtests need a session
-- **Rate Limits**: Sign-in, sign-up, the assistant, backtests and portfolio reads are limited, counted in MongoDB
-
-### User Experience
-- **Favorites System**: Save and quickly access your favorite coins
-- **Persistent Storage**: User preferences saved in MongoDB
-- **Responsive Design**: Optimized for desktop, tablet, and mobile
-- **Dark/Light Themes**: System preference detection with manual toggle
-- **Smooth Animations**: Framer Motion powered transitions
-- **Lenis Smooth Scroll**: Buttery smooth scrolling experience
-- **Loading States**: Skeleton loaders and loading indicators
-- **Error Handling**: Graceful error messages and fallbacks
-- **Glassmorphism UI**: Modern frosted glass effects
-- **BorderBeam Effects**: Animated border effects on key components
-- **SVG Decorations**: Custom decorative elements throughout
-
-## API Routes 🔌
-
-### Authentication
-- `POST /api/auth/register` - User registration
-- `GET/POST /api/auth/[...nextauth]` - NextAuth endpoints
-
-### Cryptocurrency Data
-- `GET /api/coins/market` - Fetch market coins with infinite scroll support (supports up to 250 per request)
-- `GET /api/coins/trending` - Fetch trending coins (cached)
-- `GET /api/coins/search` - Search coins by name/symbol
-- `GET /api/coins/[id]` - Fetch detailed coin information (auto-refreshes every 60s)
-- `GET /api/coins/chart` - Fetch price chart data with timeframe support (7d, 30d, 90d, 1y, max)
-- `GET /api/coins/stats` - Get aggregated coin statistics (top 1,000 coins)
-- `GET /api/coins/global` - Global market statistics
-- `GET /api/coins/favorites` - Get user's favorite coins with market data
-
-### Portfolio & Wallet
-- `GET /api/portfolio/balances` - Fetch multi-chain wallet balances
-  - Supports: Ethereum, Polygon, BNB Chain, Arbitrum, Optimism, Base, Avalanche, Fantom
-  - Detects native tokens and popular ERC-20 tokens
-  - Returns USD values and portfolio analytics
-
-### Conversion
-- `GET /api/convert` - Convert between cryptocurrencies with real-time rates
-
-### Favorites Management
-- `GET /api/favorites` - Get user favorites list
-- `POST /api/favorites` - Add coin to favorites
-- `DELETE /api/favorites` - Remove coin from favorites
-
-### AI Trading Assistant
-- `POST /api/trading-assistant` - AI-powered trading analysis and chat (needs a session)
-  - Streaming responses
-  - Technical analysis integration
-  - Market data integration
-  - Backtesting support
-
-### Backtesting
-- `GET /api/backtest` - Run backtests on trading strategies
-  - Historical data analysis
-  - Strategy performance metrics
-  - Risk/reward calculations
-
-### Chat History
-- `GET /api/chat-history` - Retrieve user's chat history
-- `POST /api/chat-history` - Save chat messages
-
-### Utilities
-- `GET /api/prices` - Fetch real-time prices for multiple coins
-- `/api/validate-api-key` - Validate CoinGecko API key (needs a session)
-
-## Performance Optimizations ⚡
-
-### Caching Strategy
-- **React Query**: Client-side caching with configurable stale times
-- **API Route Caching**: Advanced caching with stale-while-revalidate
-  - Market data: 5-minute fresh, 15-minute stale
-  - Chart data: 5-minute fresh, 15-minute stale
-  - Stats data: 5-minute fresh cache
-- **Cache Manager**: Custom cache management for frequently accessed data
-- **Image Optimization**: Next.js Image component with automatic optimization
-- **Rate Limit Protection**: 30 requests/minute client-side limiting
-
-### Data Fetching
-- **Parallel Requests**: Simultaneous API calls for faster loading
-- **Infinite Scroll**: Progressive loading without pagination
-- **Batch Loading**: 50-100 coins per request for optimal performance
-- **Virtualization**: React Window for rendering large lists
-- **Debouncing**: Optimized search with 300ms debounced inputs
-- **Background Refresh**: Stale data returned immediately while fetching fresh data
-
-### Code Optimization
-- **React Compiler**: Babel plugin for automatic optimization
-- **Tree Shaking**: Automatic removal of unused code
-- **Code Splitting**: Dynamic imports for route-based splitting
-- **Bundle Analysis**: Optimized bundle sizes
-- **Memoization**: useMemo and useCallback for expensive computations
-
-## Environment Variables 🔐
-
-Required environment variables (see `.env.example`):
-
-```env
-# Database
-MONGODB_URI=                      # MongoDB connection string
-
-# Authentication
-NEXTAUTH_SECRET=                  # Secret for NextAuth.js
-NEXTAUTH_URL=                     # Application URL
-
-# APIs
-COINGECKO_API_KEY=               # CoinGecko API key (optional)
-OPENAI_API_KEY=                  # OpenAI API key (required for AI features)
-
-# Web3
-NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=  # WalletConnect project ID
-
-# Optional: Custom RPC URLs
-ETHEREUM_RPC_URL=
-POLYGON_RPC_URL=
-BSC_RPC_URL=
-ARBITRUM_RPC_URL=
-OPTIMISM_RPC_URL=
-BASE_RPC_URL=
-AVALANCHE_RPC_URL=
-FANTOM_RPC_URL=
-```
-
-## Contributing 🤝
-
-We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
-
-Quick start:
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'feat: add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## Security 🔒
-
-Security is a top priority. Please see [SECURITY.md](SECURITY.md) for:
-- Reporting vulnerabilities
-- Security best practices
-- Supported versions
-
-## License 📄
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Acknowledgments 🙏
-
-- [CoinGecko](https://www.coingecko.com/) - Cryptocurrency data API
-- [Shadcn/ui](https://ui.shadcn.com/) - Beautiful UI components
-- [Next.js](https://nextjs.org/) - React framework
-- [RainbowKit](https://www.rainbowkit.com/) - Wallet connection
-- [Vercel](https://vercel.com/) - AI SDK and hosting
-- [OpenAI](https://openai.com/) - AI-powered insights
-- [TanStack Query](https://tanstack.com/query) - Data fetching and caching
-
-## Support & Community 💬
-
-- **Issues**: [GitHub Issues](https://github.com/wasiiff/blokk-lens/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/wasiiff/blokk-lens/discussions)
-- **Documentation**: Check the `/docs` folder for detailed guides
-
-## Roadmap 🗺️
-
-### Completed ✅
-- [x] Infinite scroll market view with rate limit optimization
-- [x] Live analytics with auto-refresh (60s intervals)
-- [x] Multi-timeframe price charts (7D, 30D, 90D, 1Y, MAX)
-- [x] Advanced caching with stale-while-revalidate
-- [x] Technical indicators (RSI, MACD, SMA)
-- [x] Backtesting engine
-- [x] AI trading assistant with chat history
-- [x] Multi-chain portfolio tracking
-- [x] Wallet integration with RainbowKit
-
-### Upcoming Features
-- [ ] Advanced portfolio analytics and reporting
-- [ ] Real-time WebSocket price updates
-- [ ] Candlestick charts (OHLC)
-- [ ] More technical indicators (Bollinger Bands, Fibonacci)
-- [ ] Price alerts and notifications
-- [ ] Social trading features
-- [ ] DeFi protocol integration
-- [ ] NFT portfolio tracking
-- [ ] News aggregation
-- [ ] Mobile app (React Native)
-- [ ] Multi-language support
-
-## Development Status 🚧
-
-Current Version: **0.1.0** (Beta)
-
-This project is actively maintained and under continuous development. We release updates regularly with new features, improvements, and bug fixes.
-
----
-
-**Built with ❤️ by [Wasif Bin Nasir](https://github.com/wasiiff)**
-
-**Star ⭐ this repository if you find it helpful!**
+Nothing in Blokk Lens is financial advice.

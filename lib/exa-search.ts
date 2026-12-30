@@ -6,6 +6,9 @@
 import type { WebSource } from '@/lib/assistant-stream';
 
 const EXA_SEARCH_URL = 'https://api.exa.ai/search';
+const EXA_CONTENTS_URL = 'https://api.exa.ai/contents';
+const PAGE_LENGTH = 8000;
+const PAGE_TIMEOUT_MS = 12_000;
 const DEFAULT_RESULTS = 8;
 const SNIPPET_LENGTH = 320;
 const SEARCH_TIMEOUT_MS = 6000;
@@ -82,5 +85,37 @@ export async function searchWeb(
     return [];
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+/** The text of one page. Exa fetches it, so this server never opens the address itself. Null when it can't be read. */
+export async function readPage(url: string): Promise<{ source: WebSource; text: string } | null> {
+  const apiKey = process.env.EXA_API_KEY;
+  if (!apiKey) return null;
+  try {
+    const response = await fetch(EXA_CONTENTS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey },
+      body: JSON.stringify({ urls: [url], text: { maxCharacters: PAGE_LENGTH } }),
+      signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
+      cache: 'no-store',
+    });
+    if (!response.ok) throw new Error(`Exa answered ${response.status}`);
+    const page = ((await response.json()) as { results?: ExaResult[] }).results?.[0];
+    if (!page?.text) return null;
+    return {
+      source: {
+        title: truncate(page.title, 140) || new URL(url).hostname,
+        url,
+        snippet: truncate(page.text, SNIPPET_LENGTH),
+        publishedDate: page.publishedDate,
+        favicon: httpUrl(page.favicon),
+        image: httpUrl(page.image),
+      },
+      text: page.text,
+    };
+  } catch (error) {
+    console.error('Page not read:', error);
+    return null;
   }
 }

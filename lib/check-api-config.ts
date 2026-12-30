@@ -94,6 +94,6 @@ Option 3: Direct OpenAI
 3. Add to .env: OPENAI_API_KEY=sk-your_key_here
 4. Restart your app
 
-See docs/API_KEY_SETUP.md for detailed instructions.
+See docs/CONFIGURATION.md for detailed instructions.
   `.trim();
 }

@@ -11,7 +11,8 @@ export async function api<T>(
   });
 
   if (!res.ok) {
-    throw new Error("API request failed");
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error ?? "API request failed");
   }
 
   return res.json();

@@ -5,7 +5,9 @@ import {
   CoinDetails,
   Favorite,
 } from "@/types/types";
+import type { AlertDirection } from "@/lib/alerts";
 import type { TradeStatus } from "@/lib/trade-outcome";
+import type { NewAlert } from "@/lib/validators/alert";
 import type { ComparedCoin } from "@/lib/validators/coin";
 import type { TradeSetup } from "@/lib/validators/trade";
 
@@ -121,6 +123,42 @@ export const closeTrade = (id: string) =>
 
 export const deleteTrade = (id: string) =>
   api<{ success: boolean }>(`/api/trades?id=${id}`, { method: "DELETE" });
+
+/* ======================
+   ALERTS
+====================== */
+
+export interface PriceAlert {
+  _id: string;
+  coinId: string;
+  symbol: string;
+  name: string;
+  direction: AlertDirection;
+  price: number;
+  createdAt: string;
+  triggeredAt?: string;
+  triggeredPrice?: number;
+  seenAt?: string;
+}
+
+export const fetchAlerts = () =>
+  api<{
+    alerts: PriceAlert[];
+    prices: Record<string, number>;
+    /** Trades that ended in the last days. */
+    trades: (JournalTrade & { seenAt?: string })[];
+    /** Whether anything is still waiting for a price. */
+    watching: boolean;
+  }>("/api/alerts");
+
+export const createAlert = (alert: NewAlert) =>
+  api<{ success: boolean }>("/api/alerts", { method: "POST", body: JSON.stringify(alert) });
+
+export const deleteAlert = (id: string) =>
+  api<{ success: boolean }>(`/api/alerts?id=${id}`, { method: "DELETE" });
+
+export const markSeen = (ids: string[]) =>
+  api<{ success: boolean }>("/api/alerts", { method: "PATCH", body: JSON.stringify({ ids }) });
 
 /* ======================
    PORTFOLIO TRACKING

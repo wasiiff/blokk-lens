@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useCallback, useRef, useState } from "react"
 import { Menu, X } from "lucide-react"
+import AlertBell from "@/components/alerts/AlertBell"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Logo } from "@/components/ui/logo"
 import { menuBlock } from "@/components/ui/menu-panel"
@@ -18,7 +19,11 @@ const LINKS = [
   { label: "Portfolio", href: "/portfolio" },
   { label: "Watchlist", href: "/favorites" },
   { label: "AI assistant", href: "/trading-assistant" },
+  // Too many links for one row on wide screens, where the footer and the assistant lead there.
+  { label: "What you can ask", href: "/ask", menuOnly: true },
   { label: "Journal", href: "/journal" },
+  // The bell leads there on wide screens.
+  { label: "Alerts", href: "/alerts", menuOnly: true },
   { label: "About", href: "/about" },
 ]
 
@@ -32,8 +37,8 @@ export default function Navbar() {
   const close = useCallback(() => setOpen(false), [])
   useDismiss(navRef, open, close)
 
-  const links = (className: string) =>
-    LINKS.map(({ label, href }) => (
+  const links = (className: string, inMenu = false) =>
+    LINKS.filter(({ menuOnly }) => inMenu || !menuOnly).map(({ label, href }) => (
       <Link
         key={href}
         href={href}
@@ -75,6 +80,7 @@ export default function Navbar() {
           </a>
           {/* Opening either of these closes the page menu. */}
           <div onClick={close} className="flex items-center gap-1">
+            <AlertBell />
             <ThemeToggle />
             <GetStartedDropdown />
           </div>
@@ -96,7 +102,8 @@ export default function Navbar() {
             cn(
               menuBlock,
               "flex h-20 items-end p-3 font-display text-lg font-extrabold leading-none tracking-tight aria-[current=page]:bg-foreground aria-[current=page]:text-background"
-            )
+            ),
+            true
           )}
         </div>
       )}

@@ -15,8 +15,9 @@ const TOOLS = [
   { name: "Convert", href: "/convert", text: "What one coin is worth in any other at the current market rate." },
   { name: "Portfolio", href: "/portfolio", text: "What a connected wallet holds across eight networks. It only reads balances, and can keep a daily history and your profit since buying." },
   { name: "Watchlist", href: "/favorites", text: "The coins you star, saved to your account." },
-  { name: "AI assistant", href: "/trading-assistant", text: "Ask about any coin, your watchlist or your wallet. Answers use live prices, charts, technical signals and linked news." },
+  { name: "AI assistant", href: "/trading-assistant", text: "Ask about any coin, your watchlist or your wallet. It reads live prices, futures, on-chain data and linked news, and can plan trades, size positions and set alerts." },
   { name: "Journal", href: "/journal", text: "Trade setups saved from the assistant, followed until they reach their target or stop." },
+  { name: "Alerts", href: "/alerts", text: "Name a price for any coin and get told when it gets there, even if it takes weeks." },
 ]
 
 const BUILT_WITH = [
