@@ -3,6 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { fetchFavorites, removeFavorite } from "@/services/queries"
 import { useSession } from "next-auth/react"
+import type { MarketCoin } from "@/types/types"
 import CoinCard from "./CoinCard"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
@@ -28,8 +29,8 @@ const FavoritesClient = memo(function FavoritesClient() {
     },
   })
 
-  const handleRemoveFavorite = useCallback((coinId: string) => {
-    removeMutation.mutate(coinId)
+  const handleRemoveFavorite = useCallback((coin: MarketCoin) => {
+    removeMutation.mutate(coin.id)
   }, [removeMutation])
 
   const isLoadingState = useMemo(() => 
@@ -95,7 +96,7 @@ const FavoritesClient = memo(function FavoritesClient() {
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+    <div className="grid grid-cols-1 pr-px pb-px sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {favorites?.map((coin) => (
         <CoinCard
           key={coin.id}

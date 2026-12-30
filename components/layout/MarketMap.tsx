@@ -2,21 +2,14 @@
 
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
+import { moveColor } from "@/components/coins/ChangeBlock"
 import { Button } from "@/components/ui/button"
-import { formatCompact, formatPercent, formatPrice, roundPercent } from "@/lib/format"
+import { formatCompact, formatPercent, formatPrice } from "@/lib/format"
 import { useMarketCoins } from "@/lib/hooks/useMarketCoins"
 import { treemap } from "@/lib/treemap"
 
 const MAX_TILES = 24
 const MIN_TILE_SIDE = 28
-
-/** Deeper colour for a bigger move, full strength at 6%. Always dark enough for white text. */
-function tileColor(change: number) {
-  const move = roundPercent(change)
-  if (move === 0) return "oklch(0.36 0 0)"
-  const strength = Math.min(Math.abs(move) / 6, 1)
-  return `oklch(${0.39 + strength * 0.09} ${0.085 + strength * 0.075} ${move > 0 ? 155 : 25})`
-}
 
 export default function MarketMap() {
   const { data, isLoading, isFetching, refetch } = useMarketCoins()
@@ -66,7 +59,7 @@ export default function MarketMap() {
             >
               <span
                 className="flex h-full flex-col justify-between overflow-hidden rounded-[3px] text-white transition-[filter] duration-150 group-hover:brightness-125 group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background"
-                style={{ backgroundColor: tileColor(change ?? 0), padding: showChange ? Math.min(width * 0.06, 20) : 3 }}
+                style={{ backgroundColor: moveColor(change ?? 0), padding: showChange ? Math.min(width * 0.06, 20) : 3 }}
               >
                 {showSymbol && (
                   <span className="font-display font-extrabold leading-none tracking-tight" style={{ fontSize }}>

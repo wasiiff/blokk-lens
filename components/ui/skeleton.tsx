@@ -27,18 +27,17 @@ function StatCardSkeleton() {
 
 function CoinCardSkeleton() {
   return (
-    <div className="glass-card-light border border-border rounded-xl p-5">
-      <div className="flex items-center gap-3 mb-3">
-        <Skeleton className="w-12 h-12 rounded-full" />
+    <div className="-mr-px -mb-px h-70 border border-border bg-card p-5">
+      <div className="flex items-center gap-3">
+        <Skeleton className="size-9 rounded-full" />
         <div className="flex-1">
-          <Skeleton className="h-4 w-24 mb-2" />
+          <Skeleton className="mb-2 h-4 w-24" />
           <Skeleton className="h-3 w-16" />
         </div>
       </div>
-      <div className="space-y-2">
-        <Skeleton className="h-6 w-32" />
-        <Skeleton className="h-4 w-20" />
-      </div>
+      <Skeleton className="mt-6 h-7 w-32" />
+      <Skeleton className="mt-6 h-14 w-full" />
+      <Skeleton className="mt-6 h-9 w-full" />
     </div>
   )
 }
@@ -66,13 +65,13 @@ function TableRowSkeleton() {
 
 function TrendingItemSkeleton() {
   return (
-    <div className="flex items-center gap-3 p-3 rounded-xl">
-      <Skeleton className="w-6 h-6 rounded-lg" />
-      <Skeleton className="w-8 h-8 rounded-full" />
+    <div className="flex h-17 items-center gap-3 border-b border-border">
+      <Skeleton className="size-8 rounded-full" />
       <div className="flex-1">
-        <Skeleton className="h-4 w-20 mb-1" />
-        <Skeleton className="h-3 w-12" />
+        <Skeleton className="mb-2 h-4 w-28" />
+        <Skeleton className="h-3 w-20" />
       </div>
+      <Skeleton className="h-6 w-16 rounded-[3px]" />
     </div>
   )
 }
