@@ -12,7 +12,7 @@ export function useFavorites() {
   const { data } = useQuery({ queryKey: ["favorites"], queryFn: fetchFavorites, enabled: !!session })
   const favoriteIds = new Set(session ? data?.map((coin) => coin.id) : [])
 
-  const { mutate } = useMutation({
+  const { mutate, isError } = useMutation({
     mutationFn: async (coin: FavoriteCoin) => {
       const remove = favoriteIds.has(coin.id)
       await (remove ? removeFavorite(coin.id) : addFavorite(coin.id))
@@ -26,5 +26,5 @@ export function useFavorites() {
     },
   })
 
-  return { favoriteIds, toggleFavorite: session ? mutate : undefined }
+  return { favoriteIds, toggleFavorite: session ? mutate : undefined, toggleFailed: isError }
 }

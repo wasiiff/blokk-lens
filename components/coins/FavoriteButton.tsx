@@ -14,7 +14,7 @@ export default function FavoriteButton({ name, isFavorite, onClick, className }:
       type="button"
       onClick={onClick}
       aria-pressed={!!isFavorite}
-      aria-label={`${name} in favorites`}
+      aria-label={`${name} on your watchlist`}
       className={cn(
         "grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
         className

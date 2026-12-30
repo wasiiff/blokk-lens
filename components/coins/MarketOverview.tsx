@@ -10,7 +10,7 @@ import type { MarketCoin } from "@/types/types"
 import CoinCard from "./CoinCard"
 
 const MAX_COINS_ACCESSIBLE = 10000 // CoinGecko API limitation
-const GRID = "grid grid-cols-1 pr-px pb-px sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+export const COIN_GRID = "grid grid-cols-1 pr-px pb-px sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
 
 export type CoinSort = "size" | "up" | "down" | "volume"
 
@@ -34,7 +34,7 @@ interface MarketOverviewProps {
 
 export default function MarketOverview({ searchQuery, sort }: MarketOverviewProps) {
   const isSearching = searchQuery.length > 0
-  const { favoriteIds, toggleFavorite } = useFavorites()
+  const { favoriteIds, toggleFavorite, toggleFailed } = useFavorites()
   const market = useMarketCoins()
   const search = useQuery({
     queryKey: ["search-coins", searchQuery],
@@ -51,7 +51,7 @@ export default function MarketOverview({ searchQuery, sort }: MarketOverviewProp
     return (
       <div role="status" aria-label="Loading coins">
         <p className="mb-4 text-sm text-muted-foreground">{isSearching ? "Searching…" : "Loading coins…"}</p>
-        <div className={GRID}>
+        <div className={COIN_GRID}>
           {Array.from({ length: 12 }, (_, i) => (
             <CoinCardSkeleton key={i} />
           ))}
@@ -91,7 +91,9 @@ export default function MarketOverview({ searchQuery, sort }: MarketOverviewProp
           : `${coins.length.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} coins loaded${sort === "size" ? "" : ", sorted among those"}. Lines show the last 7 days.`}
       </p>
 
-      <div className={GRID}>
+      {toggleFailed && <p role="alert" className="mb-4 text-sm">Your watchlist wasn&apos;t updated. Try the star again.</p>}
+
+      <div className={COIN_GRID}>
         {coins.map((coin) => (
           <CoinCard
             key={coin.id}

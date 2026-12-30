@@ -1,112 +1,78 @@
 "use client"
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { fetchFavorites, removeFavorite } from "@/services/queries"
-import { useSession } from "next-auth/react"
-import type { MarketCoin } from "@/types/types"
-import CoinCard from "./CoinCard"
-import { Button } from "@/components/ui/button"
+import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
+import { useSession } from "next-auth/react"
+import type { ReactNode } from "react"
+import { Button } from "@/components/ui/button"
+import { CoinCardSkeleton } from "@/components/ui/skeleton"
+import { useFavorites } from "@/lib/hooks/useFavorites"
 import { loginHref } from "@/lib/utils"
-import { Star, Loader2 } from "lucide-react"
-import { memo, useCallback, useMemo } from "react"
+import { fetchFavorites } from "@/services/queries"
+import CoinCard from "./CoinCard"
+import { COIN_GRID } from "./MarketOverview"
 
-const FavoritesClient = memo(function FavoritesClient() {
+function Notice({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+  return (
+    <div className="border border-border bg-card px-6 py-16 text-center">
+      <h2 className="text-xl font-semibold">{title}</h2>
+      <p className="mt-1 text-muted-foreground">{text}</p>
+      <div className="mt-6">{children}</div>
+    </div>
+  )
+}
+
+export default function FavoritesClient() {
   const { data: session, status } = useSession()
-  const queryClient = useQueryClient()
-
-  const { data: favorites, isLoading, isError, refetch } = useQuery({
+  const { toggleFavorite, toggleFailed } = useFavorites()
+  const { data: coins, isLoading, isFetching, refetch } = useQuery({
     queryKey: ["favorites"],
     queryFn: fetchFavorites,
     enabled: !!session,
-    staleTime: 60000, // 1 minute
   })
 
-  const removeMutation = useMutation({
-    mutationFn: removeFavorite,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["favorites"] })
-    },
-  })
-
-  const handleRemoveFavorite = useCallback((coin: MarketCoin) => {
-    removeMutation.mutate(coin.id)
-  }, [removeMutation])
-
-  const isLoadingState = useMemo(() => 
-    status === "loading" || isLoading,
-    [status, isLoading]
-  )
-
-  const hasFavorites = useMemo(() => 
-    favorites && Array.isArray(favorites) && favorites.length > 0,
-    [favorites]
-  )
-
-  if (isLoadingState) {
+  if (status === "loading" || isLoading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      <div role="status" aria-label="Loading your watchlist" className={COIN_GRID}>
+        {Array.from({ length: 4 }, (_, i) => (
+          <CoinCardSkeleton key={i} />
+        ))}
       </div>
     )
   }
 
   if (!session) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <Star className="w-16 h-16 text-muted-foreground mb-4" />
-        <h2 className="text-2xl font-semibold text-foreground mb-2">
-          Sign in to save favorites
-        </h2>
-        <p className="text-muted-foreground mb-6">
-          Create an account to track your favorite cryptocurrencies
-        </p>
-        <Link href={loginHref("/favorites")}>
-          <Button>Sign in</Button>
-        </Link>
-      </div>
+      <Notice title="Sign in to keep a watchlist" text="Star any coin and it will be here on every device.">
+        <Button className="h-11 bg-foreground text-background hover:bg-foreground/85 px-5" asChild><Link href={loginHref("/favorites")}>Sign in</Link></Button>
+      </Notice>
     )
   }
 
-  if (isError && !hasFavorites) {
+  if (!coins) {
     return (
-      <div role="alert" className="flex flex-col items-center justify-center py-20 text-center">
-        <h2 className="text-2xl font-semibold text-foreground mb-2">Your favorites didn&apos;t load</h2>
-        <p className="text-muted-foreground mb-6">Your list is safe. Try again in a moment.</p>
-        <Button onClick={() => refetch()}>Try again</Button>
-      </div>
+      <Notice title="Your watchlist didn't load" text="Your coins are safe. Try again in a moment.">
+        <Button className="h-11 bg-foreground text-background hover:bg-foreground/85 px-5" onClick={() => refetch()} disabled={isFetching}>{isFetching ? "Loading…" : "Try again"}</Button>
+      </Notice>
     )
   }
 
-  if (!hasFavorites) {
+  if (coins.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <Star className="w-16 h-16 text-muted-foreground mb-4" />
-        <h2 className="text-2xl font-semibold text-foreground mb-2">
-          No favorites yet
-        </h2>
-        <p className="text-muted-foreground mb-6">
-          Start adding coins to your favorites list
-        </p>
-        <Link href="/">
-          <Button>Browse Markets</Button>
-        </Link>
-      </div>
+      <Notice title="Nothing starred yet" text="Use the star on any coin to add it here.">
+        <Button className="h-11 bg-foreground text-background hover:bg-foreground/85 px-5" asChild><Link href="/#market">Browse coins</Link></Button>
+      </Notice>
     )
   }
 
   return (
-    <div className="grid grid-cols-1 pr-px pb-px sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {favorites?.map((coin) => (
-        <CoinCard
-          key={coin.id}
-          coin={coin}
-          isFavorite={true}
-          onToggleFavorite={handleRemoveFavorite}
-        />
-      ))}
-    </div>
+    <>
+      {toggleFailed && <p role="alert" className="mb-4 text-sm">Your watchlist wasn&apos;t updated. Try the star again.</p>}
+      <div className={COIN_GRID}>
+        {coins.map((coin) => (
+          <CoinCard key={coin.id} coin={coin} isFavorite onToggleFavorite={toggleFavorite} />
+        ))}
+      </div>
+    </>
   )
-})
-
-export default FavoritesClient
+}
