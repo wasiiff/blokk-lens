@@ -15,6 +15,7 @@
 ![React 19](https://img.shields.io/badge/React-19-1b3a93?logo=react&logoColor=white)
 ![TypeScript 5](https://img.shields.io/badge/TypeScript-5-1b3a93?logo=typescript&logoColor=white)
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-1b3a93?logo=tailwindcss&logoColor=white)
+[![Latest release](https://img.shields.io/github/v/release/wasiiff/blokk-lens?color=1b3a93)](https://github.com/wasiiff/blokk-lens/releases)
 [![MIT license](https://img.shields.io/badge/license-MIT-000)](LICENSE)
 
 <picture>

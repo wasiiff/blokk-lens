@@ -16,7 +16,7 @@ Please don't open other people's data, disrupt the live site or share the proble
 
 ## Supported versions
 
-Blokk Lens is in beta. Only the latest version on `main` gets fixes.
+Only the latest version on `main` gets fixes.
 
 ## How the app protects people
 
