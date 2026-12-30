@@ -107,6 +107,11 @@ export async function getGlobalData() {
     return fetcher(`${ACTIVE_BASE_URL}/global`);
 }
 
+/** How much of each currency one bitcoin buys. */
+export async function getExchangeRates(): Promise<{ rates: Record<string, { name: string; value: number; type: string }> }> {
+    return fetcher(`${ACTIVE_BASE_URL}/exchange_rates`);
+}
+
 export async function getCoinDetails(id: string) {
     return fetcher(
         `${ACTIVE_BASE_URL}/coins/${encodeURIComponent(id)}?localization=false&tickers=false&market_data=true`

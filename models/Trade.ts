@@ -19,6 +19,8 @@ export interface ITrade {
     exitPrice?: number;
     /** Prices up to here have been compared with the trade. */
     checkedAt: Date;
+    /** When its result was read in the notifications. */
+    seenAt?: Date;
     createdAt: Date;
 }
 
@@ -39,6 +41,7 @@ const TradeSchema = new Schema<ITrade>(
         closedAt: Date,
         exitPrice: Number,
         checkedAt: { type: Date, default: Date.now },
+        seenAt: Date,
     },
     { timestamps: true }
 );

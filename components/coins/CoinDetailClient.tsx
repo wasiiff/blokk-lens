@@ -7,10 +7,12 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useSession } from "next-auth/react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { ArrowDown, ArrowUp, ArrowUpRight, ChevronRight, Globe, Sparkles, Star } from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpRight, Bell, ChevronRight, Globe, Sparkles, Star } from "lucide-react"
 
+import AlertForm from "@/components/alerts/AlertForm"
 import BacktestRunner from "@/components/backtest/BacktestRunner"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { CoinDetailSkeleton } from "@/components/ui/skeleton"
 import { coinPrompts } from "@/lib/coin-prompts"
 import { formatCompact, formatPercent, formatPrice } from "@/lib/format"
@@ -33,6 +35,7 @@ export default function CoinDetailClient({ coinId }: { coinId: string }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const [isChatOpen, setIsChatOpen] = useState(false)
+  const [alertOpen, setAlertOpen] = useState(false)
   const [chatRequest, setChatRequest] = useState<{ id: number; text?: string }>({ id: 0 })
 
   const { data: coin, isLoading, isFetching, refetch } = useQuery({
@@ -108,6 +111,14 @@ export default function CoinDetailClient({ coinId }: { coinId: string }) {
         onClose={() => setIsChatOpen(false)}
       />
 
+      <Dialog open={alertOpen} onOpenChange={setAlertOpen}>
+        <DialogContent>
+          <DialogTitle>Price alert for {coin.name}</DialogTitle>
+          <DialogDescription>The bell at the top tells you when it gets there.</DialogDescription>
+          <AlertForm fixedCoin={{ id: coinId, symbol: coin.symbol, name: coin.name, image: coin.image?.small ?? "" }} onDone={() => router.push("/alerts")} />
+        </DialogContent>
+      </Dialog>
+
       <div className="w-full pb-12 pt-24 sm:pt-28">
         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <Link href="/" className="-my-2 rounded-md py-2 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">Markets</Link>
@@ -115,7 +126,7 @@ export default function CoinDetailClient({ coinId }: { coinId: string }) {
           <span aria-current="page" className="truncate text-foreground">{coin.name}</span>
         </nav>
 
-        <header className="mt-4 flex items-center gap-3 sm:gap-4">
+        <header className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-4 sm:flex-nowrap sm:gap-4">
           <CoinLogo coin={coin} />
           <div className="min-w-0 flex-1">
             <h1 className="font-display text-2xl font-extrabold leading-tight tracking-[-0.02em] text-balance wrap-break-word sm:text-4xl">{coin.name}</h1>
@@ -124,21 +135,32 @@ export default function CoinDetailClient({ coinId }: { coinId: string }) {
               {market.market_cap_rank ? <span className="tabular-nums"> · Rank #{market.market_cap_rank}</span> : null}
             </p>
           </div>
-          <Button
-            variant="outline"
-            onClick={() => (session ? favorite.mutate(!isFavorite) : router.push(loginHref(`/coins/${coinId}`)))}
-            disabled={favorite.isPending}
-            aria-pressed={isFavorite}
-            aria-label={isFavorite ? "Watching, on your watchlist" : "Watch, add to your watchlist"}
-            className="h-10 min-w-10"
-          >
-            <Star className={cn("size-4", isFavorite && "fill-amber-500 text-amber-500")} />
-            <span className="hidden sm:inline">{isFavorite ? "Watching" : "Watch"}</span>
-          </Button>
-          <Button onClick={() => openChat()} aria-label={`Ask AI about ${coin.name}`} className="h-10 min-w-10 sm:px-4">
-            <Sparkles className="size-4" />
-            <span className="hidden sm:inline">Ask AI</span>
-          </Button>
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap sm:gap-4">
+            <Button
+              variant="outline"
+              onClick={() => (session ? favorite.mutate(!isFavorite) : router.push(loginHref(`/coins/${coinId}`)))}
+              disabled={favorite.isPending}
+              aria-pressed={isFavorite}
+              aria-label={isFavorite ? "Watching, on your watchlist" : "Watch, add to your watchlist"}
+              className="h-10 flex-1 sm:flex-none"
+            >
+              <Star className={cn("size-4", isFavorite && "fill-amber-500 text-amber-500")} />
+              <span>{isFavorite ? "Watching" : "Watch"}</span>
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => (session ? setAlertOpen(true) : router.push(loginHref(`/coins/${coinId}`)))}
+              aria-label={`Set a price alert for ${coin.name}`}
+              className="h-10 flex-1 sm:flex-none"
+            >
+              <Bell className="size-4" />
+              <span>Alert</span>
+            </Button>
+            <Button onClick={() => openChat()} aria-label={`Ask AI about ${coin.name}`} className="h-10 flex-1 sm:flex-none sm:px-4">
+              <Sparkles className="size-4" />
+              <span>Ask AI</span>
+            </Button>
+          </div>
         </header>
         {favorite.isError && (
           <p role="alert" className="mt-3 text-sm text-destructive">Your watchlist wasn&apos;t updated. Try the star again.</p>

@@ -12,6 +12,7 @@ A comprehensive cryptocurrency tracking and portfolio management platform built 
 - **Trending & Popular Coins**: Discover what's hot in the crypto market
 - **Advanced Search**: Fast, virtualized coin search with real-time filtering
 - **Detailed Coin Pages**: Comprehensive coin information with interactive price charts and live market statistics
+- **Price Alerts**: Name a price for any coin; the bell, and optionally a browser notification, tells you when it gets there
 - **Coin Comparison**: Up to four coins on one chart and in one table
 - **Crypto Converter**: Convert between cryptocurrencies with real-time exchange rates
 
@@ -27,7 +28,10 @@ A comprehensive cryptocurrency tracking and portfolio management platform built 
 - **Multi-Provider AI**: Use OpenRouter (env toggle), Vercel AI Gateway, Google Gemini, or direct OpenAI
 - **Technical Analysis**: Automated technical indicators (RSI, MACD, SMA) and market trend analysis
 - **Live Data Tools**: The AI looks up prices, indicators, news, backtests, your watchlist and your wallet by itself
-- **Cards in Answers**: Price charts, comparison tables and trade setups
+- **Market Intelligence**: Coin scanner, futures funding and open interest, on-chain holders, pools and gas, Fear & Greed, Bitcoin share and stablecoin flows
+- **Planning Tools**: Position sizing, recurring-buy replays, ATR, EMA, Fibonacci levels and candlestick patterns
+- **Remembers You**: Currency, timeframe, risk and account size, when you ask it to
+- **Cards in Answers**: Price charts, comparison tables, trade setups, price alerts, watchlist changes and links to pages
 - **Trade Journal**: Save a setup and see whether it reached its target or its stop
 - **Backtesting**: Test trading strategies with historical data
 - **Draggable & Resizable UI**: Modern floating assistant with minimization support
@@ -396,6 +400,13 @@ blokk-lens/
 - `POST /api/favorites` - Add coin to favorites
 - `DELETE /api/favorites` - Remove coin from favorites
 
+### Alerts
+- `GET /api/alerts` - Check and list the user's price alerts and recently finished trades
+- `POST /api/alerts` - Watch for a price
+- `PATCH /api/alerts` - Mark notifications as read
+- `DELETE /api/alerts` - Delete an alert
+- `/api/scheduled-check` - Checks everyone's alerts and trades every 15 minutes. Private: only Vercel Schedules can call it (see `vercel.json`)
+
 ### AI Trading Assistant
 - `POST /api/trading-assistant` - AI-powered trading analysis and chat (needs a session)
   - Streaming responses
@@ -524,13 +535,13 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - [x] AI trading assistant with chat history
 - [x] Multi-chain portfolio tracking
 - [x] Wallet integration with RainbowKit
+- [x] Price alerts and notifications
+- [x] More technical indicators (Bollinger Bands, Fibonacci)
 
 ### Upcoming Features
 - [ ] Advanced portfolio analytics and reporting
 - [ ] Real-time WebSocket price updates
 - [ ] Candlestick charts (OHLC)
-- [ ] More technical indicators (Bollinger Bands, Fibonacci)
-- [ ] Price alerts and notifications
 - [ ] Social trading features
 - [ ] DeFi protocol integration
 - [ ] NFT portfolio tracking

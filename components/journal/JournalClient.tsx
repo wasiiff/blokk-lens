@@ -9,7 +9,7 @@ import { Notice } from "@/components/coins/FavoritesClient"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatPrice } from "@/lib/format"
-import { resultPerRisk } from "@/lib/trade-outcome"
+import { journalStats, resultPerRisk } from "@/lib/trade-outcome"
 import { loginHref } from "@/lib/utils"
 import { closeTrade, deleteTrade, fetchTrades, type JournalTrade } from "@/services/queries"
 import TradeLevels from "./TradeLevels"
@@ -30,17 +30,16 @@ const perDollar = (value: number) => {
 }
 const day = (date: string) => new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
 
-function Summary({ finished }: { finished: JournalTrade[] }) {
-  const results = finished.map((trade) => resultPerRisk(trade, trade.exitPrice!))
-  const wins = results.filter((result) => result > 0).length
-  const average = results.reduce((sum, result) => sum + result, 0) / results.length
+function Summary({ trades }: { trades: JournalTrade[] }) {
+  const stats = journalStats(trades)
+  if (!stats) return null
 
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-6 border-y border-border py-6 tabular-nums sm:grid-cols-3">
       {[
-        { label: "Finished trades", value: String(finished.length) },
-        { label: "Made money", value: `${Math.round((wins / results.length) * 100)}%` },
-        { label: "Average result per $1 risked", value: perDollar(average) },
+        { label: "Finished trades", value: String(stats.finished) },
+        { label: "Made money", value: `${Math.round(stats.winRate)}%` },
+        { label: "Average result per $1 risked", value: perDollar(stats.averageResult) },
       ].map(({ label, value }) => (
         <div key={label}>
           <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -156,7 +155,7 @@ export default function JournalClient() {
 
   return (
     <>
-      {finished.length > 0 && <Summary finished={finished} />}
+      <Summary trades={trades} />
       {running.length > 0 && (
         <Section title="Running">
           {running.map((trade) => <TradeCard key={trade._id} trade={trade} price={prices[trade.coinId]} />)}
@@ -168,7 +167,7 @@ export default function JournalClient() {
         </Section>
       )}
       <p className="mt-10 max-w-2xl text-sm text-muted-foreground text-pretty">
-        Trades are checked against past prices when you open this page. When the stop and the target were both touched in the same few hours, it counts as a
+        Trades are checked against past prices every few minutes. When the stop and the target were both touched in the same few hours, it counts as a
         stop. Fees are not included.
       </p>
     </>

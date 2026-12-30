@@ -55,3 +55,21 @@ export function followTrade(trade: FollowedTrade, candles: Candle[]) {
 export const resultPerRisk = ({ entry, stop }: Pick<Levels, "entry" | "stop">, price: number) => (price - entry) / (entry - stop);
 
 export const rewardToRisk = (levels: Levels) => resultPerRisk(levels, levels.target);
+
+/** How the finished trades went, measured per 1 risked. Null when none has finished. */
+export function journalStats<T extends Levels & { exitPrice?: number }>(trades: T[]) {
+    const finished = trades
+        .filter((trade) => trade.exitPrice != null)
+        .map((trade) => ({ trade, result: resultPerRisk(trade, trade.exitPrice!) }))
+        .sort((a, b) => b.result - a.result);
+    if (finished.length === 0) return null;
+    const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+    return {
+        finished: finished.length,
+        winRate: (finished.filter(({ result }) => result > 0).length / finished.length) * 100,
+        averageResult: average(finished.map(({ result }) => result)),
+        averagePlannedReward: average(finished.map(({ trade }) => rewardToRisk(trade))),
+        best: finished[0],
+        worst: finished[finished.length - 1],
+    };
+}

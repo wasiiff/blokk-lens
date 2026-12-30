@@ -1,7 +1,7 @@
 import { getMarketCoins } from '@/services/coingecko'
 
 // The configured endpoint goes first, then a public one, because free endpoints shut down without notice.
-const EVM_CHAINS = [
+export const EVM_CHAINS = [
   { key: 'ethereum', id: 1, name: 'Ethereum', symbol: 'ETH', coingeckoId: 'ethereum', rpcUrls: [process.env.ETHEREUM_RPC_URL, 'https://ethereum-rpc.publicnode.com'] },
   { key: 'polygon', id: 137, name: 'Polygon', symbol: 'POL', coingeckoId: 'polygon-ecosystem-token', rpcUrls: [process.env.POLYGON_RPC_URL, 'https://polygon-bor-rpc.publicnode.com'] },
   { key: 'bsc', id: 56, name: 'BNB Chain', symbol: 'BNB', coingeckoId: 'binancecoin', rpcUrls: [process.env.BSC_RPC_URL, 'https://bsc-dataseed.binance.org'] },

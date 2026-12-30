@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { cn, loginHref } from '@/lib/utils';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
+import AlertBell from '@/components/alerts/AlertBell';
 import AssistantCards from './AssistantCards';
 import ChatMarkdown from './ChatMarkdown';
 import { WebSearch } from '@/components/ui/web-search';
@@ -98,8 +99,8 @@ const SUGGESTED_PROMPTS: SuggestedPrompt[] = [
   },
   {
     icon: <Target className="size-4" />,
-    title: "Entry & Exit Points",
-    prompt: "What are good entry and exit points for the top 10 cryptocurrencies?",
+    title: "Oversold Coins",
+    prompt: "Which large coins have an RSI under 30 and over $50M in daily volume?",
   },
   {
     icon: <Brain className="size-4" />,
@@ -108,8 +109,8 @@ const SUGGESTED_PROMPTS: SuggestedPrompt[] = [
   },
   {
     icon: <TrendingUp className="size-4" />,
-    title: "Market Trends",
-    prompt: "What are the current market trends and which coins show strong momentum?",
+    title: "Market Mood",
+    prompt: "How is the market feeling? Check fear and greed, Bitcoin's share and stablecoin flows",
   },
   {
     icon: <PieChart className="size-4" />,
@@ -812,6 +813,7 @@ function TradingAssistantRedesigned({
             </Button>
           ) : (
           <div className="flex items-center gap-2">
+            <AlertBell />
             <ThemeToggle />
             
             <Button

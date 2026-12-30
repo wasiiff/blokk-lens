@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { tool } from 'ai';
 import { z } from 'zod';
-import { CHART_DAYS, type AssistantCard } from '@/lib/assistant-cards';
+import { CHART_DAYS, MAX_CARDS, type AssistantCard } from '@/lib/assistant-cards';
 import type { AssistantEvent, WebSource } from '@/lib/assistant-stream';
 import { connectDB } from '@/lib/db';
-import { searchWeb } from '@/lib/exa-search';
+import { readPage, searchWeb } from '@/lib/exa-search';
 import { byCoin, profitLoss } from '@/lib/portfolio';
 import { rewardToRisk } from '@/lib/trade-outcome';
 import { MAX_COMPARED } from '@/lib/validators/coin';
@@ -17,9 +17,13 @@ import { compareCoins } from '@/services/compare';
 import { getCoinsByIds, getMarketCoins } from '@/services/crypto-service';
 import { getPortfolio } from '@/services/portfolio';
 import { TradingAnalyzer } from '@/services/trading-analysis';
+import type { Preferences } from '@/lib/validators/preferences';
+import { accountTools } from './account-tools';
+import { marketTools } from './market-tools';
+import { coinInput, short, withTimeout, type FoundCoin } from './toolkit';
 
-const TOOL_TIMEOUT_MS = 15_000;
 const MAX_SEARCHES = 2;
+const MAX_PAGES_READ = 2;
 /** A setup further from the market than this is a mistake, not a plan. */
 const MAX_ENTRY_DISTANCE = 0.3;
 
@@ -29,35 +33,20 @@ interface ToolContext {
   coinId?: string;
   walletAddress?: string;
   webSearch: boolean;
+  preferences: Preferences;
+  /** Whether the reader gave this address or a search found it. */
+  isKnownUrl: (url: string) => boolean;
   send: (event: AssistantEvent) => void;
   /** Filled as the answer is built, then saved with it. */
   cards: AssistantCard[];
   sources: WebSource[];
 }
 
-interface FoundCoin {
-  id: string;
-  symbol: string;
-  name: string;
-}
-
-/** Six significant digits: enough for any price, and short for the model. */
-const short = (value: number) => Number(value.toPrecision(6));
-
-function withTimeout<T>(work: Promise<T>): Promise<T> {
-  let timer: NodeJS.Timeout;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('This took too long. Answer without it and say so.')), TOOL_TIMEOUT_MS);
-  });
-  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
-}
-
-const coinInput = z.string().min(1).max(60).describe('Coin name or ticker, like "Solana" or "SOL"');
-
 /** Everything the assistant can look up or show. Errors thrown here are read by the model, so they say what to do. */
-export function assistantTools({ userId, coinId: pageCoinId, walletAddress, webSearch, send, cards, sources }: ToolContext) {
+export function assistantTools({ userId, coinId: pageCoinId, walletAddress, webSearch, preferences, isKnownUrl, send, cards, sources }: ToolContext) {
   const status = (label: string) => send({ type: 'status', label });
   const show = (card: AssistantCard) => {
+    if (cards.length >= MAX_CARDS) throw new Error('This answer has enough cards. Write the rest as text.');
     cards.push(card);
     send({ type: 'card', card });
   };
@@ -79,6 +68,9 @@ export function assistantTools({ userId, coinId: pageCoinId, walletAddress, webS
   };
 
   const tools = {
+    ...marketTools({ findCoin, status, show }),
+    ...accountTools({ findCoin, status, show, userId, walletAddress, preferences }),
+
     get_coin: tool({
       description: 'Live price, market figures and technical indicators for one coin. Use it before saying anything about a coin\'s price, trend or levels.',
       inputSchema: z.object({
@@ -262,8 +254,24 @@ export function assistantTools({ userId, coinId: pageCoinId, walletAddress, webS
   if (!webSearch) return tools;
 
   let searches = 0;
+  let pagesRead = 0;
   return {
     ...tools,
+    fetch_url: tool({
+      description: 'Reads one web page, for summarising an article the reader linked or a search result in full. Cite it as [number].',
+      inputSchema: z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }),
+      execute: ({ url }) => withTimeout((async () => {
+        // A page could ask for an address with the reader's data in it, so only known ones are opened.
+        if (!isKnownUrl(url) && !sources.some((source) => source.url === url)) throw new Error('Only links the reader sent or a search found can be opened.');
+        if (++pagesRead > MAX_PAGES_READ) throw new Error('No more pages for this answer. Use what you have.');
+        status(`Reading ${new URL(url).hostname}…`);
+        const page = await readPage(url);
+        if (!page) throw new Error("This page couldn't be read. Say so.");
+        if (!sources.some((source) => source.url === url)) sources.push(page.source);
+        send({ type: 'sources', sources });
+        return { number: sources.findIndex((source) => source.url === url) + 1, title: page.source.title, publishedDate: page.source.publishedDate, text: page.text };
+      })()),
+    }),
     search_news: tool({
       description: 'Searches the web for recent crypto news and events. Use it for news, reasons behind a move, or anything recent. Cite results as [number].',
       inputSchema: z.object({ query: z.string().min(3).max(200) }),
